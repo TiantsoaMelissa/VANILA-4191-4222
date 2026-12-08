@@ -1,0 +1,28 @@
+{% extends 'auth/layout.twig' %}
+{% block body %}
+<div class="auth-card">
+    <p class="eyebrow">Bienvenue chez VANILA</p>
+    <h1>Connexion</h1>
+    <p>Accédez à votre espace de gestion.</p>
+    <form method="post" action="{{ base_url }}login" novalidate>
+        <div class="field">
+            <label for="email">Adresse e-mail</label>
+            <input id="email" name="email" type="email" autocomplete="email" required>
+            <span class="field-error"></span>
+        </div>
+        <div class="field">
+            <label for="password">Mot de passe</label>
+            <div class="password-wrap">
+                <input id="password" name="password" type="password" autocomplete="current-password" required minlength="8">
+                <button class="password-toggle" type="button" aria-controls="password" aria-pressed="false">Afficher</button>
+            </div>
+            <span class="field-error"></span>
+        </div>
+        <button class="btn btn-primary" type="submit" data-toast="Connexion prête à être reliée au backend">Se connecter</button>
+        <div class="auth-links">
+            <a href="{{ base_url }}forgot-password">Mot de passe oublié ?</a>
+            <a href="{{ base_url }}register">Créer un compte</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

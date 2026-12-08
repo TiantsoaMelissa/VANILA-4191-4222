@@ -1,0 +1,8 @@
+{% extends 'layout.twig' %}
+{% block body %}
+<div class="page-header"><div><p class="eyebrow">Compte</p><h1>Mon profil</h1></div></div>
+<div class="grid-2">
+<section class="card"><header class="card-header"><h2>Informations personnelles</h2></header><div class="card-body"><div class="profile-header"><span class="profile-avatar">HR</span><div><strong>{{ profile.name }}</strong><div class="text-muted">{{ profile.role }}</div></div></div><form class="form-grid"><div class="field"><label for="profile-name">Nom</label><input id="profile-name" value="{{ profile.name }}"></div><div class="field"><label for="profile-email">E-mail</label><input id="profile-email" type="email" value="{{ profile.email }}"></div><div class="form-actions full"><button class="btn btn-primary" type="button" data-toast="Modification disponible après intégration backend">Enregistrer</button></div></form></div></section>
+<section class="card"><header class="card-header"><h2>Mot de passe</h2></header><div class="card-body"><form class="form-grid"><div class="field full"><label for="current-password">Mot de passe actuel</label><input id="current-password" type="password" autocomplete="current-password"></div><div class="field full"><label for="new-password">Nouveau mot de passe</label><input id="new-password" type="password" autocomplete="new-password"></div><div class="form-actions full"><button class="btn btn-secondary" type="button" data-toast="Modification disponible après intégration backend">Modifier le mot de passe</button></div></form></div></section>
+</div>
+{% endblock %}

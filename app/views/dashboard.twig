@@ -1,0 +1,33 @@
+{% extends 'layout.twig' %}
+{% block body %}
+<div class="page-header">
+    <div><p class="eyebrow">Vue d’ensemble</p><h1>Bonjour, Hery</h1><p>Voici l’activité récente de VANILA.</p></div>
+    <a class="btn btn-primary" href="{{ base_url }}orders/new">Nouvelle commande</a>
+</div>
+<section class="stats-grid" aria-label="Indicateurs">
+    {% for stat in stats %}
+    <article class="card stat-card">
+        <header><span>{{ stat.label }}</span><span class="stat-icon" aria-hidden="true">{{ stat.icon|first|upper }}</span></header>
+        <strong>{{ stat.value }}</strong>
+    </article>
+    {% endfor %}
+</section>
+<section class="grid-main">
+    <article class="card">
+        <header class="card-header"><h2>Commandes enregistrées</h2><span class="badge badge-neutral">Démonstration</span></header>
+        <div class="chart" role="img" aria-label="Évolution fictive du nombre de commandes">
+            <span class="bar" style="height:35%" title="4"></span><span class="bar" style="height:48%" title="6"></span><span class="bar" style="height:42%" title="5"></span><span class="bar" style="height:68%" title="8"></span><span class="bar" style="height:54%" title="7"></span><span class="bar" style="height:82%" title="10"></span><span class="bar" style="height:74%" title="9"></span>
+        </div>
+    </article>
+    <article class="card">
+        <header class="card-header"><h2>Activité récente</h2></header>
+        <div class="card-body">
+            <ul class="activity-list">
+                <li><span>Commande VNL-0046</span><strong>Prête</strong></li>
+                <li><span>Client ajouté</span><strong>02/12</strong></li>
+                <li><span>Produit disponible</span><strong>Gâteau</strong></li>
+            </ul>
+        </div>
+    </article>
+</section>
+{% endblock %}

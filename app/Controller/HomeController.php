@@ -14,14 +14,14 @@ use flight\Engine;
  */
 class HomeController
 {
-    /** @var Engine<object> */
+    /** @var Engine */
     private $app;
 
     /** @var Config */
     private $config;
 
     /**
-     * @param Engine<object> $app
+     * @param Engine $app
      */
     public function __construct(Engine $app, Config $config)
     {
@@ -32,9 +32,20 @@ class HomeController
     public function index(): void
     {
         $this->app->render('welcome', [
-            'message' => 'You are gonna do great things!',
+            'message' => 'Bienvenue chez VANILA',
             'env' => $this->config->env(),
             'debug' => $this->config->isDebug(),
+            'title' => 'Accueil',
+            'role' => 'Visiteur',
+            'permissions' => [
+                'view_dashboard' => false,
+                'manage_clients' => false,
+                'manage_products' => false,
+                'manage_categories' => false,
+                'manage_orders' => false,
+                'manage_users' => false,
+                'delete_clients' => false,
+            ],
         ]);
     }
 }

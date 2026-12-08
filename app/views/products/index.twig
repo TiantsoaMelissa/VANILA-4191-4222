@@ -1,0 +1,12 @@
+{% extends 'layout.twig' %}
+{% block body %}
+<div class="page-header"><div><p class="eyebrow">Catalogue</p><h1>Produits</h1></div>{% if permissions.manage_products %}<button class="btn btn-primary" type="button" data-toast="Création disponible après intégration backend">Ajouter un produit</button>{% endif %}</div>
+<div class="toolbar"><div class="search"><label class="sr-only" for="product-search">Rechercher</label><input id="product-search" type="search" placeholder="Rechercher un produit…"></div><select aria-label="Filtrer par catégorie"><option>Toutes les catégories</option><option>Gâteaux</option><option>Tartes</option></select><select aria-label="Disponibilité"><option>Toutes les disponibilités</option><option>Disponible</option><option>Indisponible</option></select></div>
+<section class="product-grid">
+{% for product in products %}
+<article class="card product-card"><div class="product-image" aria-label="Illustration de démonstration">◇</div><div class="card-body"><span class="badge badge-neutral">{{ product.category }}</span><h2><a href="{{ base_url }}products/{{ product.id }}">{{ product.name }}</a></h2><strong>{{ product.price }}</strong><span class="badge {{ product.available ? 'badge-success' : 'badge-danger' }}">{{ product.available ? 'Disponible' : 'Indisponible' }}</span></div></article>
+{% else %}
+<div class="card empty-state"><strong>Aucun produit</strong><span>Ajoutez un produit au catalogue.</span></div>
+{% endfor %}
+</section>
+{% endblock %}

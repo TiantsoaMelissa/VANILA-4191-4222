@@ -1,0 +1,15 @@
+{% extends 'layout.twig' %}
+{% block body %}
+<div class="page-header"><div><p class="eyebrow">Nouvelle vente</p><h1>Créer une commande</h1></div><a class="btn btn-secondary" href="{{ base_url }}orders">Retour</a></div>
+<form class="grid-main">
+    <section class="card"><header class="card-header"><h2>Produits commandés</h2></header><div class="card-body"><div class="field"><label for="client">Client</label><select id="client" name="client_id">{% for client in clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></div><div class="order-lines" id="order-lines">
+        {% for product in products %}
+        <div class="order-line" data-price="{{ product.price }}">
+            <div class="grid-2" style="align-items:end"><div class="field"><span><strong>{{ product.name }}</strong></span><span class="eyebrow">{{ product.price }} Ar</span></div><div class="field"><label for="qty-{{ product.id }}">Quantité</label><input id="qty-{{ product.id }}" data-quantity type="number" min="0" value="{{ loop.first ? 1 : 0 }}" name="quantities[{{ product.id }}]"></div></div>
+            <div class="order-total"><span>Sous-total</span><strong data-subtotal>0 Ar</strong></div>
+        </div>
+        {% endfor %}
+    </div></div></section>
+    <aside class="card"><header class="card-header"><h2>Récapitulatif</h2></header><div class="card-body"><div class="field"><label for="pickup">Date de retrait</label><input id="pickup" name="pickup_at" type="datetime-local"></div><div class="field" style="margin-top:16px"><label for="notes">Notes de personnalisation</label><textarea id="notes" name="notes"></textarea></div><div class="order-total" style="margin-top:16px"><span>Total</span><strong data-order-total>0 Ar</strong></div><button class="btn btn-primary" type="button" style="width:100%;margin-top:16px" data-toast="Les montants doivent être recalculés et vérifiés par le backend">Créer la commande</button></aside>
+</form>
+{% endblock %}

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title|default('VANILA') }} — VANILA</title>
+    <link rel="stylesheet" href="{{ base_url }}assets/css/vanila.css">
+</head>
+<body class="auth-page">
+    <main class="auth-layout">
+        <section class="auth-brand" aria-label="À propos de VANILA">
+            <a class="brand brand-light" href="{{ base_url }}"><span class="brand-mark">V</span><span>VANILA</span></a>
+            <div>
+                <p class="eyebrow">Pâtisserie artisanale</p>
+                <h1>Des créations faites avec soin, depuis Antananarivo.</h1>
+            </div>
+        </section>
+        <section class="auth-panel">
+            {% block body %}{% endblock %}
+        </section>
+    </main>
+    <script nonce="{{ csp_nonce }}" src="{{ base_url }}assets/js/vanila.js"></script>
+</body>
+</html>

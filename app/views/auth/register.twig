@@ -1,0 +1,16 @@
+{% extends 'auth/layout.twig' %}
+{% block body %}
+<div class="auth-card">
+    <p class="eyebrow">Rejoindre VANILA</p>
+    <h1>Créer un compte</h1>
+    <p>Cette interface prépare l’inscription côté backend.</p>
+    <form method="post" action="{{ base_url }}register">
+        <div class="field"><label for="name">Nom</label><input id="name" name="name" type="text" autocomplete="name" required></div>
+        <div class="field"><label for="email">Adresse e-mail</label><input id="email" name="email" type="email" autocomplete="email" required></div>
+        <div class="field"><label for="password">Mot de passe</label><div class="password-wrap"><input id="password" name="password" type="password" autocomplete="new-password" required minlength="8"><button class="password-toggle" type="button" aria-controls="password" aria-pressed="false">Afficher</button></div></div>
+        <div class="field"><label for="password-confirm">Confirmation du mot de passe</label><input id="password-confirm" name="password_confirmation" type="password" autocomplete="new-password" required minlength="8"></div>
+        <button class="btn btn-primary" type="submit" data-toast="Inscription prête à être reliée au backend">S’inscrire</button>
+        <div class="auth-links"><span>Déjà inscrit ?</span><a href="{{ base_url }}login">Se connecter</a></div>
+    </form>
+</div>
+{% endblock %}

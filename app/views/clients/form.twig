@@ -1,0 +1,13 @@
+{% extends 'layout.twig' %}
+{% block body %}
+<div class="page-header"><div><p class="eyebrow">Nouveau client</p><h1>Ajouter un client</h1></div><a class="btn btn-secondary" href="{{ base_url }}clients">Retour</a></div>
+<form class="card" method="post" action="{{ base_url }}clients">
+    <div class="card-body form-grid">
+        <div class="field"><label for="name">Nom</label><input id="name" name="name" required><span class="field-error"></span></div>
+        <div class="field"><label for="phone">Téléphone</label><input id="phone" name="phone" type="tel" required></div>
+        <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" required></div>
+        <div class="field full"><label for="address">Adresse</label><textarea id="address" name="address"></textarea></div>
+        <div class="form-actions full"><button class="btn btn-secondary" type="reset">Réinitialiser</button><button class="btn btn-primary" type="submit" data-toast="Création prête à être reliée au backend">Enregistrer</button></div>
+    </div>
+</form>
+{% endblock %}
