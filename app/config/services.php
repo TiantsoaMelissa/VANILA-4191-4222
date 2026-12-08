@@ -1,16 +1,12 @@
 <?php
-
 /**
  * Services + Dice DI wiring.
  *
  * Bootstrap (web) provides:
- *   @var \App\Utils\Config      $config
- *   @var string                 $projectRoot
- *   @var string                 $ds
- *   @var string                 $nonce
- *
- * Runway 1.x also requires this file after loading config.php, with $config as
- * the raw array and no $app. Skip full wiring in that CLI context.
+ *   @var \flight\Engine $app
+ *   @var \App\Utils\Config $config
+ *   @var string $projectRoot
+ *   @var string $ds
  */
 
 use App\Utils\Config;
@@ -77,7 +73,7 @@ $twig = new Environment($loader, [
     'auto_reload' => $config->isDebug(),
 ]);
 
-$twig->addGlobal('csp_nonce', $nonce);
+$twig->addGlobal('csp_nonce', (string) $app->get('csp_nonce'));
 $twig->addGlobal('app_env', $config->env());
 // Always trailing slash so {{ base_url }}posts joins correctly under subpaths
 $twig->addGlobal('base_url', $config->baseUrl());
