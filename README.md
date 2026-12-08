@@ -262,3 +262,24 @@ Hand-written and AI-generated code should look the same: one controller style, o
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+---
+
+## Frontend VANILA
+
+Les écrans frontend sont disponibles sous `/`, `/dashboard`, `/login`, `/register`, `/clients`, `/products`, `/categories`, `/orders`, `/profile` et `/users`.
+
+Les données affichées proviennent de `App\Controller\VanilaController`. Elles sont explicitement marquées comme données de démonstration : elles ne sont ni enregistrées ni synchronisées avec SQLite. Aucun mécanisme d’authentification, aucune persistance ni aucun e-mail réel n’est simulé.
+
+### Contrat Twig proposé
+
+| Écran | Variable principale | Action backend attendue |
+|---|---|---|
+| Clients | `clients`, `pagination`, `filters`, `permissions` | Liste, création, modification, suppression |
+| Produits | `products`, `categories`, `pagination`, `permissions` | Liste, détail, création, modification |
+| Catégories | `categories`, `permissions` | Liste, création, modification, suppression |
+| Commandes | `orders`, `lines`, `order`, `permissions` | Liste, détail, création, modification, annulation |
+| Tableau de bord | `stats`, `recentOrders`, `chartData` | Indicateurs réels fournis par le backend |
+| Utilisateurs | `users`, `permissions` | Liste, création, modification de rôle |
+
+Les formulaires doivent être reliés aux routes backend correspondantes. Les totaux des commandes sont calculés dans le navigateur uniquement comme aide visuelle ; le backend doit recalculer les montants, vérifier les stocks et contrôler les statuts et permissions.

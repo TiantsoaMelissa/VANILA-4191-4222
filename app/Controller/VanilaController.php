@@ -38,6 +38,11 @@ class VanilaController
         $this->renderAuth('auth/forgot-password', 'Mot de passe oublié');
     }
 
+    public function logout(): void
+    {
+        $this->app->redirect('/login');
+    }
+
     public function dashboard(): void
     {
         $this->render('dashboard', 'Tableau de bord', [
@@ -99,6 +104,11 @@ class VanilaController
         ]);
     }
 
+    public function productForm(): void
+    {
+        $this->render('products/form', 'Ajouter un produit', ['demoData' => true]);
+    }
+
     public function categories(): void
     {
         $this->render('categories/index', 'Catégories', [
@@ -109,6 +119,11 @@ class VanilaController
             ],
             'demoData' => true,
         ]);
+    }
+
+    public function categoryForm(): void
+    {
+        $this->render('categories/form', 'Ajouter une catégorie', ['demoData' => true]);
     }
 
     public function orders(): void
@@ -167,6 +182,11 @@ class VanilaController
             ],
             'demoData' => true,
         ]);
+    }
+
+    public function userForm(): void
+    {
+        $this->render('users/form', 'Ajouter un utilisateur', ['demoData' => true]);
     }
 
     public function forbidden(): void

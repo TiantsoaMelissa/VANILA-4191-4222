@@ -1,6 +1,6 @@
 {% extends 'layout.twig' %}
 {% block body %}
-<div class="page-header"><div><p class="eyebrow">Catalogue</p><h1>Produits</h1></div>{% if permissions.manage_products %}<button class="btn btn-primary" type="button" data-toast="Création disponible après intégration backend">Ajouter un produit</button>{% endif %}</div>
+<div class="page-header"><div><p class="eyebrow">Catalogue</p><h1>Produits</h1></div>{% if permissions.manage_products %}<a class="btn btn-primary" href="{{ base_url }}products/new">Ajouter un produit</a>{% endif %}</div>
 <div class="toolbar"><div class="search"><label class="sr-only" for="product-search">Rechercher</label><input id="product-search" type="search" placeholder="Rechercher un produit…"></div><select aria-label="Filtrer par catégorie"><option>Toutes les catégories</option><option>Gâteaux</option><option>Tartes</option></select><select aria-label="Disponibilité"><option>Toutes les disponibilités</option><option>Disponible</option><option>Indisponible</option></select></div>
 <section class="product-grid">
 {% for product in products %}
