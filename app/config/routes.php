@@ -37,8 +37,13 @@ $router->group('', function (Router $router) use ($config) {
     $router->get('/products/new', [VanilaController::class, 'productForm']);
     $router->get('/products/@id:[0-9]+', [VanilaController::class, 'productDetail']);
 
-    $router->get('/categories', [VanilaController::class, 'categories']);
-    $router->get('/categories/new', [VanilaController::class, 'categoryForm']);
+// Catégories
+$router->get('/categories', [VanilaController::class, 'categories']);
+$router->get('/categories/new', [VanilaController::class, 'categoryForm']);
+$router->post('/categories', [VanilaController::class, 'createCategory']);
+$router->get('/categories/@id:[0-9]+/edit', [VanilaController::class, 'editCategory']);
+$router->post('/categories/@id:[0-9]+', [VanilaController::class, 'updateCategory']);
+$router->post('/categories/@id:[0-9]+/delete', [VanilaController::class, 'deleteCategory']);
 
     $router->get('/orders', [VanilaController::class, 'orders']);
     $router->get('/orders/new', [VanilaController::class, 'orderForm']);

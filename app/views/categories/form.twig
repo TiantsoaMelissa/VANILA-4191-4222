@@ -1,5 +1,55 @@
 {% extends 'layout.twig' %}
+
 {% block body %}
-<div class="page-header"><div><p class="eyebrow">Catalogue</p><h1>Ajouter une catégorie</h1></div><a class="btn btn-secondary" href="{{ base_url }}categories">Retour</a></div>
-<form class="card"><div class="card-body form-grid"><div class="field full"><label for="category-name">Nom</label><input id="category-name" name="name" required></div><div class="field full"><label for="category-description">Description</label><textarea id="category-description" name="description"></textarea></div><div class="form-actions full"><button class="btn btn-secondary" type="reset">Réinitialiser</button><button class="btn btn-primary" type="button" data-toast="Création disponible après intégration backend">Enregistrer</button></div></div></form>
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Catalogue</p>
+        <h1>{{ category ? 'Modifier une catégorie' : 'Ajouter une catégorie' }}</h1>
+    </div>
+
+    <a class="btn btn-secondary" href="{{ base_url }}categories">
+        Retour
+    </a>
+</div>
+
+<form class="card" method="post" action="{{ base_url }}{{ formAction|trim('/') }}">
+    <div class="card-body form-grid">
+
+        {% if error %}
+            <div class="field full">
+                <p class="error-message">{{ error }}</p>
+            </div>
+        {% endif %}
+
+        <div class="field full">
+            <label for="category-name">Nom</label>
+
+            <input
+                id="category-name"
+                name="name"
+                type="text"
+                maxlength="100"
+                value="{{ old.name is defined ? old.name : (category ? category.name : '') }}"
+                required
+            >
+        </div>
+
+        <div class="field full">
+            <label for="category-description">Description</label>
+
+            <textarea id="category-description" name="description">{{ old.description is defined ? old.description : (category ? category.description : '') }}</textarea>
+        </div>
+
+        <div class="form-actions full">
+            <button class="btn btn-secondary" type="reset">
+                Réinitialiser
+            </button>
+
+            <button class="btn btn-primary" type="submit">
+                {{ category ? 'Enregistrer les modifications' : 'Enregistrer' }}
+            </button>
+        </div>
+
+    </div>
+</form>
 {% endblock %}

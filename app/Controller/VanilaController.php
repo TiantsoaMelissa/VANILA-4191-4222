@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Model\Category;
+use flight\database\SimplePdo;
 use flight\Engine;
+use PDOException;
 
 /**
- * Frontend demonstration controller.
+ * Frontend controller.
  * Demo data is not persisted and must be replaced by real backend data.
  */
 class VanilaController
@@ -15,12 +18,16 @@ class VanilaController
     /** @var Engine */
     private $app;
 
+    /** @var SimplePdo|null */
+    private $db;
+
     /**
      * @param Engine $app
      */
-    public function __construct(Engine $app)
+    public function __construct(Engine $app, ?SimplePdo $db = null)
     {
         $this->app = $app;
+        $this->db = $db;
     }
 
     public function login(): void
@@ -109,21 +116,196 @@ class VanilaController
         $this->render('products/form', 'Ajouter un produit', ['demoData' => true]);
     }
 
+    /*
+     * AFFICHER LES CATÉGORIES
+     */
     public function categories(): void
     {
+        $categories = [];
+
+        if ($this->db !== null) {
+            $category = new Category($this->db);
+            $categories = $category->orderByColumn('name', 'ASC')->findAll();
+        }
+
         $this->render('categories/index', 'Catégories', [
-            'categories' => [
-                ['name' => 'Gâteaux', 'description' => 'Pièces montées et gâteaux du jour'],
-                ['name' => 'Tartes', 'description' => 'Tartes aux fruits et créations maison'],
-                ['name' => 'Viennoiseries', 'description' => 'Croissants, pains au chocolat et brioches'],
-            ],
-            'demoData' => true,
+            'categories' => $categories,
+            'demoData' => false,
         ]);
     }
 
+    /*
+     * AFFICHER LE FORMULAIRE D'AJOUT
+     */
     public function categoryForm(): void
     {
-        $this->render('categories/form', 'Ajouter une catégorie', ['demoData' => true]);
+        $this->render('categories/form', 'Ajouter une catégorie', [
+            'category' => null,
+            'formAction' => '/categories',
+            'error' => null,
+            'old' => [
+                'name' => '',
+                'description' => '',
+            ],
+        ]);
+    }
+
+    /*
+     * ENREGISTRER UNE NOUVELLE CATÉGORIE
+     */
+    public function createCategory(): void
+    {
+        if ($this->db === null) {
+            $this->app->halt(500, 'Connexion à la base de données indisponible.');
+            return;
+        }
+
+        $data = $this->app->request()->data->getData();
+
+        $name = trim((string) ($data['name'] ?? ''));
+        $description = trim((string) ($data['description'] ?? ''));
+
+        if ($name === '' || strlen($name) > 100) {
+            $this->render('categories/form', 'Ajouter une catégorie', [
+                'category' => null,
+                'formAction' => '/categories',
+                'error' => 'Le nom est obligatoire et ne doit pas dépasser 100 caractères.',
+                'old' => [
+                    'name' => $name,
+                    'description' => $description,
+                ],
+            ]);
+            return;
+        }
+
+        try {
+            $this->db->runQuery(
+                'INSERT INTO categories (name, description) VALUES (?, ?)',
+                [$name, $description]
+            );
+
+            $this->app->redirect('/categories');
+        } catch (PDOException $e) {
+            $this->render('categories/form', 'Ajouter une catégorie', [
+                'category' => null,
+                'formAction' => '/categories',
+                'error' => 'Cette catégorie existe déjà ou une erreur est survenue.',
+                'old' => [
+                    'name' => $name,
+                    'description' => $description,
+                ],
+            ]);
+        }
+    }
+
+    /*
+     * AFFICHER LE FORMULAIRE DE MODIFICATION
+     */
+    public function editCategory(string $id): void
+    {
+        $id = (int) $id;
+
+        if ($this->db === null) {
+            $this->app->halt(500, 'Connexion à la base de données indisponible.');
+            return;
+        }
+
+        $category = $this->db->fetchRow(
+            'SELECT id, name, description FROM categories WHERE id = ?',
+            [$id]
+        );
+
+        if ($category === null) {
+            $this->app->halt(404, 'Catégorie introuvable.');
+            return;
+        }
+
+        $this->render('categories/form', 'Modifier une catégorie', [
+            'category' => $category,
+            'formAction' => '/categories/' . $id,
+            'error' => null,
+            'old' => [],
+        ]);
+    }
+
+    /*
+     * ENREGISTRER LES MODIFICATIONS
+     */
+    public function updateCategory(string $id): void
+    {
+        $id = (int) $id;
+
+        if ($this->db === null) {
+            $this->app->halt(500, 'Connexion à la base de données indisponible.');
+            return;
+        }
+
+        $category = $this->db->fetchRow(
+            'SELECT id, name, description FROM categories WHERE id = ?',
+            [$id]
+        );
+
+        if ($category === null) {
+            $this->app->halt(404, 'Catégorie introuvable.');
+            return;
+        }
+
+        $data = $this->app->request()->data->getData();
+
+        $name = trim((string) ($data['name'] ?? ''));
+        $description = trim((string) ($data['description'] ?? ''));
+
+        if ($name === '' || strlen($name) > 100) {
+            $this->render('categories/form', 'Modifier une catégorie', [
+                'category' => $category,
+                'formAction' => '/categories/' . $id,
+                'error' => 'Le nom est obligatoire et ne doit pas dépasser 100 caractères.',
+                'old' => [
+                    'name' => $name,
+                    'description' => $description,
+                ],
+            ]);
+            return;
+        }
+
+        try {
+            $this->db->runQuery(
+                'UPDATE categories SET name = ?, description = ? WHERE id = ?',
+                [$name, $description, $id]
+            );
+
+            $this->app->redirect('/categories');
+        } catch (PDOException $e) {
+            $this->render('categories/form', 'Modifier une catégorie', [
+                'category' => $category,
+                'formAction' => '/categories/' . $id,
+                'error' => 'Ce nom existe déjà ou une erreur est survenue.',
+                'old' => [
+                    'name' => $name,
+                    'description' => $description,
+                ],
+            ]);
+        }
+    }
+
+    /*
+     * SUPPRIMER UNE CATÉGORIE
+     */
+    public function deleteCategory(string $id): void
+    {
+        $id = (int) $id;
+
+        if ($this->db === null) {
+            $this->app->halt(500, 'Connexion à la base de données indisponible.');
+            return;
+        }
+
+        $this->db->runQuery(
+            'DELETE FROM categories WHERE id = ?',
+            [$id]
+        );
+
+        $this->app->redirect('/categories');
     }
 
     public function orders(): void
@@ -131,7 +313,7 @@ class VanilaController
         $this->render('orders/index', 'Commandes', [
             'orders' => [
                 ['number' => 'VNL-0046', 'client' => 'Mialy Rasoanaivo', 'order_date' => '06/12/2026', 'pickup' => '10/12/2026', 'total' => '145 000 Ar', 'status' => 'Prête'],
-                ['number' => 'VNL-0045', 'client' => 'Naina Rakoto', 'order_date' => '05/12/2026', 'pickup' => '09/12/2026', 'total' => '72 000 Ar', 'status' => 'En préparation'],
+                ['number' => 'VNL-0045', 'client' => 'Naina Rakoto', 'order_date' => '05/12/2026', 'pickup' => '09/12/2026', 'total' => '72 000 Ar', 'status' => 'Enpréparation'],
                 ['number' => 'VNL-0044', 'client' => 'Soa Andriamiarina', 'order_date' => '05/12/2026', 'pickup' => '07/12/2026', 'total' => '28 500 Ar', 'status' => 'Confirmée'],
             ],
             'demoData' => true,
@@ -141,7 +323,10 @@ class VanilaController
     public function orderForm(): void
     {
         $this->render('orders/form', 'Créer une commande', [
-            'clients' => [['id' => 1, 'name' => 'Mialy Rasoanaivo'], ['id' => 2, 'name' => 'Naina Rakoto']],
+            'clients' => [
+                ['id' => 1, 'name' => 'Mialy Rasoanaivo'],
+                ['id' => 2, 'name' => 'Naina Rakoto'],
+            ],
             'products' => [
                 ['id' => 1, 'name' => 'Gâteau vanille', 'price' => 38000],
                 ['id' => 2, 'name' => 'Tarte aux fruits', 'price' => 28000],
@@ -154,7 +339,15 @@ class VanilaController
     public function orderDetail(): void
     {
         $this->render('orders/show', 'Commande VNL-0046', [
-            'order' => ['number' => 'VNL-0046', 'client' => 'Mialy Rasoanaivo', 'phone' => '+261 32 12 345 67', 'order_date' => '06/12/2026', 'pickup' => '10/12/2026', 'status' => 'Prête', 'notes' => 'Décoration rose poudré, inscrire Joyeux anniversaire'],
+            'order' => [
+                'number' => 'VNL-0046',
+                'client' => 'Mialy Rasoanaivo',
+                'phone' => '+261 32 12 345 67',
+                'order_date' => '06/12/2026',
+                'pickup' => '10/12/2026',
+                'status' => 'Prête',
+                'notes' => 'Décoration rose poudré, inscrire Joyeux anniversaire',
+            ],
             'lines' => [
                 ['name' => 'Gâteau vanille', 'quantity' => 2, 'unit' => 38000],
                 ['name' => 'Tarte aux fruits', 'quantity' => 2, 'unit' => 28000],
@@ -167,7 +360,11 @@ class VanilaController
     public function profile(): void
     {
         $this->render('profile', 'Mon profil', [
-            'profile' => ['name' => 'Hery Rakoto', 'email' => 'hery@vanila.mg', 'role' => 'Gestionnaire'],
+            'profile' => [
+                'name' => 'Hery Rakoto',
+                'email' => 'hery@vanila.mg',
+                'role' => 'Gestionnaire',
+            ],
             'demoData' => true,
         ]);
     }
@@ -223,6 +420,7 @@ class VanilaController
         $data['title'] = $title;
         $data['role'] = 'Gestionnaire';
         $data['permissions'] = $this->permissions('gestionnaire');
+
         $this->app->render($template, $data);
     }
 
@@ -254,9 +452,11 @@ class VanilaController
             $permissions['manage_orders'] = true;
             $permissions['view_dashboard'] = true;
         }
+
         if ($role === 'administrateur') {
             $permissions['manage_users'] = true;
         }
+
         if ($role === 'utilisateur') {
             $permissions['manage_clients'] = true;
             $permissions['manage_orders'] = true;
