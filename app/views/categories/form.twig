@@ -3,50 +3,89 @@
 {% block body %}
 <div class="page-header">
     <div>
-        <p class="eyebrow">Catalogue</p>
-        <h1>{{ category ? 'Modifier une catégorie' : 'Ajouter une catégorie' }}</h1>
+        <p class="eyebrow">{{ client ? 'Modification' : 'Nouveau client' }}</p>
+        <h1>{{ client ? 'Modifier un client' : 'Ajouter un client' }}</h1>
     </div>
-
-    <a class="btn btn-secondary" href="{{ base_url }}categories">
-        Retour
-    </a>
+    <a class="btn btn-secondary" href="{{ base_url }}clients">Retour</a>
 </div>
 
+{% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+{% endif %}
+
 <form class="card" method="post" action="{{ base_url }}{{ formAction|trim('/') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
     <div class="card-body form-grid">
 
-        {% if error %}
-            <div class="field full">
-                <p class="error-message">{{ error }}</p>
-            </div>
-        {% endif %}
-
-        <div class="field full">
-            <label for="category-name">Nom</label>
-
+        <div class="field">
+            <label for="name">Nom</label>
             <input
-                id="category-name"
+                id="name"
                 name="name"
                 type="text"
-                maxlength="100"
-                value="{{ old.name is defined ? old.name : (category ? category.name : '') }}"
+                value="{{ old.name|default(client.name|default('')) }}"
                 required
             >
         </div>
 
-        <div class="field full">
-            <label for="category-description">Description</label>
+        <div class="field">
+            <label for="phone">Téléphone</label>
+            <input
+                id="phone"
+                name="phone"
+                type="tel"
+                value="{{ old.phone|default(client.phone|default('')) }}"
+                required
+            >
+        </div>
 
-            <textarea id="category-description" name="description">{{ old.description is defined ? old.description : (category ? category.description : '') }}</textarea>
+        <div class="field">
+            <label for="email">E-mail</label>
+            <input
+                id="email"
+                name="email"
+                type="email"
+                value="{{ old.email|default(client.email|default('')) }}"
+            >
+        </div>
+
+        <div class="field full">
+            <label for="address">Adresse</label>
+            <textarea id="address" name="address">{{ old.address|default(client.address|default('')) }}</textarea>
+        </div>
+
+        <div class="field">
+            <label for="password">
+                Mot de passe
+                {% if client %}(laisser vide pour conserver l'ancien){% endif %}
+            </label>
+            <input
+                id="password"
+                name="password"
+                type="password"
+                {% if not client %}required{% endif %}
+                minlength="8"
+            >
+        </div>
+
+        <div class="field">
+            <label for="password_confirm">Confirmer le mot de passe</label>
+            <input
+                id="password_confirm"
+                name="password_confirm"
+                type="password"
+                {% if not client %}required{% endif %}
+                minlength="8"
+            >
         </div>
 
         <div class="form-actions full">
             <button class="btn btn-secondary" type="reset">
                 Réinitialiser
             </button>
-
             <button class="btn btn-primary" type="submit">
-                {{ category ? 'Enregistrer les modifications' : 'Enregistrer' }}
+                {{ client ? 'Enregistrer les modifications' : 'Enregistrer' }}
             </button>
         </div>
 

@@ -1,8 +1,109 @@
 {% extends 'layout.twig' %}
+
 {% block body %}
-<div class="page-header"><div><p class="eyebrow">Fiche client</p><h1>{{ client.name }}</h1></div><div class="actions"><a class="btn btn-secondary" href="{{ base_url }}clients">Retour</a>{% if permissions.manage_clients %}<button class="btn btn-primary" type="button" data-toast="Modification disponible après intégration backend">Modifier</button>{% endif %}</div></div>
-<div class="grid-2">
-    <section class="card"><header class="card-header"><h2>Informations</h2></header><div class="card-body detail-grid"><div class="detail-item"><dt>Téléphone</dt><dd>{{ client.phone }}</dd></div><div class="detail-item"><dt>E-mail</dt><dd>{{ client.email }}</dd></div><div class="detail-item full"><dt>Adresse</dt><dd>{{ client.address }}</dd></div><div class="detail-item"><dt>Création</dt><dd>{{ client.created }}</dd></div></div></section>
-    <section class="card"><header class="card-header"><h2>Historique des commandes</h2></header><div class="card-body"><div class="table-wrap"><table><thead><tr><th>Commande</th><th>Date</th><th>Total</th><th>Statut</th></tr></thead><tbody>{% for order in orders %}<tr><td><a href="{{ base_url }}orders/46">{{ order.number }}</a></td><td>{{ order.date }}</td><td>{{ order.total }}</td><td><span class="badge badge-success">{{ order.status }}</span></td></tr>{% else %}<tr><td colspan="4"><div class="empty-state"><strong>Aucune commande</strong></div></td></tr>{% endfor %}</tbody></table></div></div></section>
+
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Fiche client</p>
+        <h1>{{ client.name }}</h1>
+    </div>
+
+    <div class="actions">
+        <a class="btn btn-secondary" href="{{ base_url }}clients">
+            Retour
+        </a>
+
+        {% if permissions.manage_clients %}
+            <a class="btn btn-primary"
+               href="{{ base_url }}clients/{{ client.id }}/edit">
+                Modifier
+            </a>
+        {% endif %}
+    </div>
 </div>
+
+<div class="grid-2">
+
+    <section class="card">
+        <header class="card-header">
+            <h2>Informations</h2>
+        </header>
+
+        <div class="card-body detail-grid">
+
+            <div class="detail-item">
+                <dt>Téléphone</dt>
+                <dd>{{ client.phone }}</dd>
+            </div>
+
+            <div class="detail-item">
+                <dt>E-mail</dt>
+                <dd>{{ client.email }}</dd>
+            </div>
+
+            <div class="detail-item full">
+                <dt>Adresse</dt>
+                <dd>{{ client.address }}</dd>
+            </div>
+
+            <div class="detail-item">
+                <dt>Création</dt>
+                <dd>{{ client.created }}</dd>
+            </div>
+
+        </div>
+    </section>
+
+    <section class="card">
+        <header class="card-header">
+            <h2>Historique des commandes</h2>
+        </header>
+
+        <div class="card-body">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Commande</th>
+                            <th>Date</th>
+                            <th>Total</th>
+                            <th>Statut</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                    {% for order in orders %}
+                        <tr>
+                            <td>
+                                <a href="{{ base_url }}orders/{{ order.id }}">
+                                    {{ order.number }}
+                                </a>
+                            </td>
+
+                            <td>{{ order.date }}</td>
+                            <td>{{ order.total }}</td>
+
+                            <td>
+                                <span class="badge badge-success">
+                                    {{ order.status }}
+                                </span>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="4">
+                                <div class="empty-state">
+                                    <strong>Aucune commande</strong>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+</div>
+
 {% endblock %}

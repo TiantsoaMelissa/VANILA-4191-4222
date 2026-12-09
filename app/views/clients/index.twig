@@ -1,26 +1,142 @@
 {% extends 'layout.twig' %}
+
 {% block body %}
-<div class="page-header"><div><p class="eyebrow">Gestion commerciale</p><h1>Clients</h1></div>{% if permissions.manage_clients %}<a class="btn btn-primary" href="{{ base_url }}clients/new">Ajouter un client</a>{% endif %}</div>
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Gestion commerciale</p>
+        <h1>Clients</h1>
+    </div>
+
+    {% if permissions.manage_clients %}
+        <a class="btn btn-primary" href="{{ base_url }}clients/new">Ajouter un client</a>
+    {% endif %}
+</div>
+
 <section class="card">
     <div class="card-body">
         <div class="toolbar">
-            <div class="search"><label class="sr-only" for="client-search">Rechercher un client</label><input id="client-search" type="search" placeholder="Rechercher un client…"></div>
-            <label class="sr-only" for="client-sort">Trier les clients</label><select id="client-sort"><option>Tri : récent</option><option>Nom A–Z</option></select>
+            <div class="search">
+                <label class="sr-only" for="client-search">Rechercher un client</label>
+                <input id="client-search" type="search" placeholder="Rechercher un client…">
+            </div>
+
+            <label class="sr-only" for="client-sort">Trier les clients</label>
+            <select id="client-sort">
+                <option value="recent">Tri : récent</option>
+                <option value="name">Nom A–Z</option>
+            </select>
         </div>
+
         <div class="table-wrap">
             <table>
-                <thead><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Création</th><th>Actions</th></tr></thead>
-                <tbody>
-                {% for client in clients %}
-                    <tr><td><strong>{{ client.name }}</strong></td><td>{{ client.email }}</td><td>{{ client.phone }}</td><td>{{ client.created }}</td><td><div class="actions"><a class="btn btn-text btn-sm" href="{{ base_url }}clients/{{ client.id }}">Voir</a>{% if permissions.manage_clients %}<button class="btn btn-text btn-sm" type="button" data-toast="Modification disponible après intégration backend">Modifier</button>{% endif %}{% if permissions.delete_clients %}<button class="btn btn-text btn-sm" type="button" data-confirm="confirm-delete">Supprimer</button>{% endif %}</div></td></tr>
-                {% else %}
-                    <tr><td colspan="5"><div class="empty-state"><strong>Aucun client</strong><span>Ajoutez votre premier client.</span></div></td></tr>
-                {% endfor %}
+                <thead>
+                    <tr>
+                        <th>Nom</th>
+                        <th>E-mail</th>
+                        <th>Téléphone</th>
+                        <th>Création</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody id="clients-table">
+                    {% for client in clients %}
+                        <tr data-name="{{ client.name|lower }}"
+                            data-created="{{ client.created }}">
+                            <td><strong>{{ client.name }}</strong></td>
+                            <td>{{ client.email }}</td>
+                            <td>{{ client.phone }}</td>
+                            <td>{{ client.created }}</td>
+
+                            <td>
+                                <div class="actions">
+                                    <a class="btn btn-text btn-sm"
+                                       href="{{ base_url }}clients/{{ client.id }}">
+                                        Voir
+                                    </a>
+
+                                    {% if permissions.manage_clients %}
+                                        <a class="btn btn-text btn-sm"
+                                           href="{{ base_url }}clients/{{ client.id }}/edit">
+                                            Modifier
+                                        </a>
+                                    {% endif %}
+
+                                    {% if permissions.delete_clients %}
+                                        <form method="post"
+                                              action="{{ base_url }}clients/{{ client.id }}/delete"
+                                              onsubmit="return confirm('Voulez-vous vraiment supprimer ce client ?');">
+
+                                            <input type="hidden" name="csrf_token"
+                                                   value="{{ csrf_token }}">
+
+                                            <button class="btn btn-text btn-sm"
+                                                    type="submit">
+                                                Supprimer
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="5">
+                                <div class="empty-state">
+                                    <strong>Aucun client</strong>
+                                    <span>Ajoutez votre premier client.</span>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
                 </tbody>
             </table>
         </div>
-        <div class="table-footer"><span>3 clients sur 128</span><nav class="pagination" aria-label="Pagination"><a class="active" href="#" aria-current="page">1</a><a href="#">2</a><a href="#" aria-label="Page suivante">›</a></nav></div>
+
+        <div class="table-footer">
+            <span>{{ clients|length }} client(s)</span>
+        </div>
     </div>
 </section>
-<dialog id="confirm-delete" class="modal"><div class="modal-header"><h2>Supprimer ce client ?</h2></div><div class="modal-body"><p>Cette action doit être confirmée par le backend.</p></div><div class="modal-footer"><button class="btn btn-secondary" type="button" onclick="this.closest('dialog').close()">Annuler</button><button class="btn btn-danger" type="button" onclick="this.closest('dialog').close()">Supprimer</button></div></dialog>
+
+<script nonce="{{ csp_nonce }}">
+document.addEventListener('DOMContentLoaded', function () {
+    const search = document.getElementById('client-search');
+    const sort = document.getElementById('client-sort');
+    const table = document.getElementById('clients-table');
+
+    if (!search || !sort || !table) {
+        return;
+    }
+
+    function updateClients() {
+        const query = search.value.toLowerCase().trim();
+        const rows = Array.from(table.querySelectorAll('tr'));
+
+        rows.forEach(function (row) {
+            const text = row.textContent.toLowerCase();
+            row.style.display = text.includes(query) ? '' : 'none';
+        });
+
+        const clientRows = rows.filter(function (row) {
+            return row.dataset.name !== undefined;
+        });
+
+        clientRows.sort(function (a, b) {
+            if (sort.value === 'name') {
+                return a.dataset.name.localeCompare(b.dataset.name);
+            }
+
+            return b.dataset.created.localeCompare(a.dataset.created);
+        });
+
+        clientRows.forEach(function (row) {
+            table.appendChild(row);
+        });
+    }
+
+    search.addEventListener('input', updateClients);
+    sort.addEventListener('change', updateClients);
+});
+</script>
 {% endblock %}

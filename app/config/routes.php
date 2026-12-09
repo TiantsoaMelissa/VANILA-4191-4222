@@ -22,38 +22,55 @@ $router->group('', function (Router $router) use ($config) {
 
     // Pages VANILA
     $router->get('/vanila', [VanilaController::class, 'dashboard']);
+
     $router->get('/login', [VanilaController::class, 'login']);
     $router->post('/login', [VanilaController::class, 'login']);
+
     $router->get('/register', [VanilaController::class, 'register']);
     $router->post('/register', [VanilaController::class, 'register']);
+
     $router->get('/forgot-password', [VanilaController::class, 'forgotPassword']);
     $router->get('/logout', [VanilaController::class, 'logout']);
 
+    // Clients
     $router->get('/clients', [VanilaController::class, 'clients']);
     $router->get('/clients/new', [VanilaController::class, 'clientForm']);
+    $router->post('/clients', [VanilaController::class, 'createClient']);
+
+    $router->get('/clients/@id:[0-9]+/edit', [VanilaController::class, 'editClient']);
+    $router->post('/clients/@id:[0-9]+', [VanilaController::class, 'updateClient']);
+    $router->post('/clients/@id:[0-9]+/delete', [VanilaController::class, 'deleteClient']);
+
     $router->get('/clients/@id:[0-9]+', [VanilaController::class, 'clientDetail']);
 
+    // Produits
     $router->get('/products', [VanilaController::class, 'products']);
     $router->get('/products/new', [VanilaController::class, 'productForm']);
     $router->get('/products/@id:[0-9]+', [VanilaController::class, 'productDetail']);
 
-// Catégories
-$router->get('/categories', [VanilaController::class, 'categories']);
-$router->get('/categories/new', [VanilaController::class, 'categoryForm']);
-$router->post('/categories', [VanilaController::class, 'createCategory']);
-$router->get('/categories/@id:[0-9]+/edit', [VanilaController::class, 'editCategory']);
-$router->post('/categories/@id:[0-9]+', [VanilaController::class, 'updateCategory']);
-$router->post('/categories/@id:[0-9]+/delete', [VanilaController::class, 'deleteCategory']);
+    // Catégories
+    $router->get('/categories', [VanilaController::class, 'categories']);
+    $router->get('/categories/new', [VanilaController::class, 'categoryForm']);
+    $router->post('/categories', [VanilaController::class, 'createCategory']);
 
+    $router->get('/categories/@id:[0-9]+/edit', [VanilaController::class, 'editCategory']);
+    $router->post('/categories/@id:[0-9]+', [VanilaController::class, 'updateCategory']);
+    $router->post('/categories/@id:[0-9]+/delete', [VanilaController::class, 'deleteCategory']);
+
+    // Commandes
     $router->get('/orders', [VanilaController::class, 'orders']);
     $router->get('/orders/new', [VanilaController::class, 'orderForm']);
     $router->get('/orders/@id:[0-9]+', [VanilaController::class, 'orderDetail']);
 
+    // Tableau de bord et profil
     $router->get('/dashboard', [VanilaController::class, 'dashboard']);
     $router->get('/profile', [VanilaController::class, 'profile']);
+
+    // Utilisateurs
     $router->get('/users', [VanilaController::class, 'users']);
     $router->get('/users/new', [VanilaController::class, 'userForm']);
 
+    // Erreurs
     $router->get('/403', [VanilaController::class, 'forbidden']);
     $router->get('/404', [VanilaController::class, 'notFound']);
     $router->get('/500', [VanilaController::class, 'serverError']);

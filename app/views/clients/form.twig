@@ -1,13 +1,68 @@
 {% extends 'layout.twig' %}
+
 {% block body %}
-<div class="page-header"><div><p class="eyebrow">Nouveau client</p><h1>Ajouter un client</h1></div><a class="btn btn-secondary" href="{{ base_url }}clients">Retour</a></div>
-<form class="card" method="post" action="{{ base_url }}clients">
+<div class="page-header">
+    <div>
+        <p class="eyebrow">{{ client ? 'Modification' : 'Nouveau client' }}</p>
+        <h1>{{ client ? 'Modifier un client' : 'Ajouter un client' }}</h1>
+    </div>
+    <a class="btn btn-secondary" href="{{ base_url }}clients">Retour</a>
+</div>
+
+{% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+{% endif %}
+
+<form class="card" method="post" action="{{ base_url }}{{ formAction|trim('/') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
     <div class="card-body form-grid">
-        <div class="field"><label for="name">Nom</label><input id="name" name="name" required><span class="field-error"></span></div>
-        <div class="field"><label for="phone">Téléphone</label><input id="phone" name="phone" type="tel" required></div>
-        <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" required></div>
-        <div class="field full"><label for="address">Adresse</label><textarea id="address" name="address"></textarea></div>
-        <div class="form-actions full"><button class="btn btn-secondary" type="reset">Réinitialiser</button><button class="btn btn-primary" type="submit" data-toast="Création prête à être reliée au backend">Enregistrer</button></div>
+
+        <div class="field">
+            <label for="name">Nom</label>
+            <input id="name" name="name" type="text"
+                   value="{{ old.name|default(client.name|default('')) }}" required>
+        </div>
+
+        <div class="field">
+            <label for="phone">Téléphone</label>
+            <input id="phone" name="phone" type="tel"
+                   value="{{ old.phone|default(client.phone|default('')) }}" required>
+        </div>
+
+        <div class="field">
+            <label for="email">E-mail</label>
+            <input id="email" name="email" type="email"
+                   value="{{ old.email|default(client.email|default('')) }}">
+        </div>
+
+        <div class="field full">
+            <label for="address">Adresse</label>
+            <textarea id="address" name="address">{{ old.address|default(client.address|default('')) }}</textarea>
+        </div>
+
+        <div class="field">
+            <label for="password">Mot de passe</label>
+            <input id="password" name="password" type="password"
+                   {% if not client %}required{% endif %} minlength="8">
+            {% if client %}
+                <small>Laisser vide pour conserver l'ancien mot de passe.</small>
+            {% endif %}
+        </div>
+
+        <div class="field">
+            <label for="password_confirm">Confirmer le mot de passe</label>
+            <input id="password_confirm" name="password_confirm" type="password"
+                   {% if not client %}required{% endif %} minlength="8">
+        </div>
+
+        <div class="form-actions full">
+            <button class="btn btn-secondary" type="reset">Réinitialiser</button>
+            <button class="btn btn-primary" type="submit">
+                {{ client ? 'Enregistrer les modifications' : 'Enregistrer' }}
+            </button>
+        </div>
+
     </div>
 </form>
 {% endblock %}

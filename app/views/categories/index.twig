@@ -4,53 +4,95 @@
 
 <div class="page-header">
     <div>
-        <p class="eyebrow">Catalogue</p>
-        <h1>Catégories</h1>
+        <p class="eyebrow">Gestion commerciale</p>
+        <h1>Clients</h1>
     </div>
 
-    {% if permissions.manage_categories %}
-        <a class="btn btn-primary" href="{{ base_url }}categories/new">
-            Ajouter une catégorie
+    {% if permissions.manage_clients %}
+        <a class="btn btn-primary" href="{{ base_url }}clients/new">
+            Ajouter un client
         </a>
     {% endif %}
 </div>
 
-<section class="card">
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>Nom</th>
-                    <th>Description</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
+{% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+{% endif %}
 
-            <tbody>
-                {% for category in categories %}
+<section class="card">
+    <div class="card-body">
+
+        <div class="toolbar">
+            <div class="search">
+                <label class="sr-only" for="client-search">Rechercher un client</label>
+                <input id="client-search" type="search" placeholder="Rechercher un client…">
+            </div>
+
+            <label class="sr-only" for="client-sort">Trier les clients</label>
+
+            <select id="client-sort">
+                <option value="recent">Tri : récent</option>
+                <option value="name">Nom A–Z</option>
+            </select>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nom</th>
+                        <th>E-mail</th>
+                        <th>Téléphone</th>
+                        <th>Création</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                {% for client in clients %}
                     <tr>
                         <td>
-                            <strong>{{ category.name }}</strong>
+                            <strong>{{ client.name }}</strong>
                         </td>
 
-                        <td>{{ category.description }}</td>
+                        <td>{{ client.email }}</td>
+
+                        <td>{{ client.phone }}</td>
+
+                        <td>{{ client.created }}</td>
 
                         <td>
                             <div class="actions">
-                                {% if permissions.manage_categories %}
 
+                                <a
+                                    class="btn btn-text btn-sm"
+                                    href="{{ base_url }}clients/{{ client.id }}"
+                                >
+                                    Voir
+                                </a>
+
+                                {% if permissions.manage_clients %}
                                     <a
                                         class="btn btn-text btn-sm"
-                                        href="{{ base_url }}categories/{{ category.id }}/edit"
+                                        href="{{ base_url }}clients/{{ client.id }}/edit"
                                     >
                                         Modifier
                                     </a>
+                                {% endif %}
 
+                                {% if permissions.delete_clients %}
                                     <form
                                         method="post"
-                                        action="{{ base_url }}categories/{{ category.id }}/delete"
-                                        onsubmit="return confirm('Voulez-vous vraiment supprimer cette catégorie ?');"
+                                        action="{{ base_url }}clients/{{ client.id }}/delete"
+                                        onsubmit="return confirm('Voulez-vous vraiment supprimer ce client ?');"
                                     >
+                                        <input
+                                            type="hidden"
+                                            name="csrf_token"
+                                            value="{{ csrf_token }}"
+                                        >
+
                                         <button
                                             class="btn btn-text btn-sm"
                                             type="submit"
@@ -58,26 +100,66 @@
                                             Supprimer
                                         </button>
                                     </form>
-
                                 {% endif %}
+
                             </div>
                         </td>
                     </tr>
 
                 {% else %}
-
                     <tr>
-                        <td colspan="3">
+                        <td colspan="5">
                             <div class="empty-state">
-                                <strong>Aucune catégorie</strong>
+                                <strong>Aucun client</strong>
+                                <span>Ajoutez votre premier client.</span>
                             </div>
                         </td>
                     </tr>
-
                 {% endfor %}
-            </tbody>
-        </table>
+
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-footer">
+            <span>{{ clients|length }} client(s)</span>
+        </div>
+
     </div>
 </section>
+
+<script nonce="{{ csp_nonce }}">
+document.addEventListener('DOMContentLoaded', function () {
+    const search = document.getElementById('client-search');
+    const sort = document.getElementById('client-sort');
+    const tbody = document.querySelector('table tbody');
+
+    if (!search || !sort || !tbody) {
+        return;
+    }
+
+    function filterAndSort() {
+        const query = search.value.toLowerCase().trim();
+        const rows = Array.from(tbody.querySelectorAll('tr'));
+
+        rows.forEach(function (row) {
+            row.hidden = !row.textContent.toLowerCase().includes(query);
+        });
+
+        if (sort.value === 'name') {
+            rows.sort(function (a, b) {
+                return a.cells[0].textContent.localeCompare(b.cells[0].textContent);
+            });
+
+            rows.forEach(function (row) {
+                tbody.appendChild(row);
+            });
+        }
+    }
+
+    search.addEventListener('input', filterAndSort);
+    sort.addEventListener('change', filterAndSort);
+});
+</script>
 
 {% endblock %}
