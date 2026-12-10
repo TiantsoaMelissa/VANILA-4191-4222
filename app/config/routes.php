@@ -46,6 +46,12 @@ $router->group('', function (Router $router) use ($config) {
     // Produits
     $router->get('/products', [VanilaController::class, 'products']);
     $router->get('/products/new', [VanilaController::class, 'productForm']);
+    $router->post('/products', [VanilaController::class, 'createProduct']);
+
+    $router->get('/products/@id:[0-9]+/edit', [VanilaController::class, 'editProduct']);
+    $router->post('/products/@id:[0-9]+', [VanilaController::class, 'updateProduct']);
+    $router->post('/products/@id:[0-9]+/delete', [VanilaController::class, 'deleteProduct']);
+
     $router->get('/products/@id:[0-9]+', [VanilaController::class, 'productDetail']);
 
     // Catégories
@@ -61,6 +67,8 @@ $router->group('', function (Router $router) use ($config) {
     $router->get('/orders', [VanilaController::class, 'orders']);
     $router->get('/orders/new', [VanilaController::class, 'orderForm']);
     $router->get('/orders/@id:[0-9]+', [VanilaController::class, 'orderDetail']);
+    $router->post('/orders', [VanilaController::class, 'createOrder']);
+    $router->post('/orders/cancel', [VanilaController::class, 'cancelOrder']);
 
     // Tableau de bord et profil
     $router->get('/dashboard', [VanilaController::class, 'dashboard']);

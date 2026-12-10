@@ -198,3 +198,51 @@ tbody tr:hover { background: #FFFDFC; }
     .auth-brand h1 { font-size: 1.8rem; }
     .auth-panel { align-items: start; padding: 24px 16px; }
 }
+/* Pagination des produits */
+.pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+    margin: 30px auto 20px;
+    padding: 10px 0;
+}
+.pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 30px auto 20px;
+}
+
+.pagination a,
+.pagination strong {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-width: 40px;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid #dfd2c1;
+    border-radius: 9px;
+    background-color: #fff;
+    color: #503526;
+    text-decoration: none;
+    box-sizing: border-box;
+    white-space: nowrap;
+}
+
+.pagination a:first-child,
+.pagination a:last-child {
+    min-width: 85px;
+}
+
+.pagination a:hover,
+.pagination strong.active {
+    background-color: #b98258;
+    color: #fff;
+    border-color: #b98258;
+}

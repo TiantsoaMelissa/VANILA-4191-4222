@@ -1,12 +1,133 @@
 {% extends 'layout.twig' %}
+
 {% block body %}
-<div class="page-header"><div><p class="eyebrow">Catalogue</p><h1>Produits</h1></div>{% if permissions.manage_products %}<a class="btn btn-primary" href="{{ base_url }}products/new">Ajouter un produit</a>{% endif %}</div>
-<div class="toolbar"><div class="search"><label class="sr-only" for="product-search">Rechercher</label><input id="product-search" type="search" placeholder="Rechercher un produit…"></div><select aria-label="Filtrer par catégorie"><option>Toutes les catégories</option><option>Gâteaux</option><option>Tartes</option></select><select aria-label="Disponibilité"><option>Toutes les disponibilités</option><option>Disponible</option><option>Indisponible</option></select></div>
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Catalogue</p>
+        <h1>Produits</h1>
+    </div>
+    {% if permissions.manage_products %}
+        <a class="btn btn-primary" href="{{ base_url }}products/new">Ajouter un produit</a>
+    {% endif %}
+</div>
+
+<form class="toolbar" method="GET" action="{{ base_url }}products">
+    <div class="search">
+        <label class="sr-only" for="product-search">Rechercher</label>
+        <input
+            id="product-search"
+            name="search"
+            type="search"
+            placeholder="Rechercher un produit…"
+            value="{{ filters.search }}"
+        >
+    </div>
+
+    <select name="category">
+        <option value="0">Toutes les catégories</option>
+        {% for category in categories %}
+            <option value="{{ category.id }}" {{ filters.category == category.id ? 'selected' : '' }}>
+                {{ category.name }}
+            </option>
+        {% endfor %}
+    </select>
+
+    <select name="availability">
+        <option value="">Toutes les disponibilités</option>
+        <option value="available" {{ filters.availability == 'available' ? 'selected' : '' }}>Disponible</option>
+        <option value="unavailable" {{ filters.availability == 'unavailable' ? 'selected' : '' }}>Indisponible</option>
+    </select>
+
+    <select name="sort">
+        <option value="newest" {{ filters.sort == 'newest' ? 'selected' : '' }}>Plus récents</option>
+        <option value="oldest" {{ filters.sort == 'oldest' ? 'selected' : '' }}>Plus anciens</option>
+        <option value="name_asc" {{ filters.sort == 'name_asc' ? 'selected' : '' }}>Nom A à Z</option>
+        <option value="name_desc" {{ filters.sort == 'name_desc' ? 'selected' : '' }}>Nom Z à A</option>
+        <option value="price_asc" {{ filters.sort == 'price_asc' ? 'selected' : '' }}>Prix croissant</option>
+        <option value="price_desc" {{ filters.sort == 'price_desc' ? 'selected' : '' }}>Prix décroissant</option>
+    </select>
+
+    <button type="submit" class="btn btn-primary">Filtrer</button>
+    <a href="{{ base_url }}products" class="btn btn-secondary">Réinitialiser</a>
+</form>
+
 <section class="product-grid">
-{% for product in products %}
-<article class="card product-card"><div class="product-image" aria-label="Illustration de démonstration">◇</div><div class="card-body"><span class="badge badge-neutral">{{ product.category }}</span><h2><a href="{{ base_url }}products/{{ product.id }}">{{ product.name }}</a></h2><strong>{{ product.price }}</strong><span class="badge {{ product.available ? 'badge-success' : 'badge-danger' }}">{{ product.available ? 'Disponible' : 'Indisponible' }}</span></div></article>
-{% else %}
-<div class="card empty-state"><strong>Aucun produit</strong><span>Ajoutez un produit au catalogue.</span></div>
-{% endfor %}
+    {% for product in products %}
+        <article class="card product-card">
+            <div class="product-image" aria-label="Image du produit">◇</div>
+
+            <div class="card-body">
+                <span class="badge badge-neutral">{{ product.category }}</span>
+
+                <h2>
+                    <a href="{{ base_url }}products/{{ product.id }}">
+                        {{ product.name }}
+                    </a>
+                </h2>
+
+                <strong>{{ product.price }}</strong>
+
+                <span class="badge {{ product.available ? 'badge-success' : 'badge-danger' }}">
+                    {{ product.available ? 'Disponible' : 'Indisponible' }}
+                </span>
+
+                {% if permissions.manage_products %}
+                    <div class="form-actions">
+                        <a class="btn btn-secondary" href="{{ base_url }}products/{{ product.id }}/edit">
+                            Modifier
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </article>
+    {% else %}
+        <div class="card empty-state">
+            <strong>Aucun produit</strong>
+            <span>Ajoutez un produit au catalogue.</span>
+        </div>
+    {% endfor %}
 </section>
+
+{% if pagination.totalPages > 1 %}
+    <nav class="pagination" aria-label="Pagination des produits">
+
+        {% if pagination.currentPage > 1 %}
+            <a href="{{ base_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ pagination.currentPage - 1 }}">
+                Précédent
+            </a>
+        {% endif %}
+
+        {% for page in 1..pagination.totalPages %}
+            {% if page == pagination.currentPage %}
+                <strong class="active">{{ page }}</strong>
+            {% else %}
+                <a href="{{ base_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ page }}">
+                    {{ page }}
+                </a>
+            {% endif %}
+        {% endfor %}
+
+        {% if pagination.currentPage < pagination.totalPages %}
+            <a href="{{ base_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ pagination.currentPage + 1 }}">
+                Suivant
+            </a>
+        {% endif %}
+
+    </nav>
+{% endif %}
+
+<script nonce="{{ csp_nonce }}">
+document.addEventListener('DOMContentLoaded', function () {
+    const search = document.getElementById('product-search');
+    const products = document.querySelectorAll('.product-card');
+
+    search.addEventListener('input', function () {
+        const value = search.value.toLowerCase();
+
+        products.forEach(function (product) {
+            product.style.display = product.textContent.toLowerCase().includes(value) ? '' : 'none';
+        });
+    });
+});
+</script>
 {% endblock %}

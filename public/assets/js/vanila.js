@@ -27,7 +27,7 @@
     }
     if (overlay) overlay.addEventListener('click', closeMenu);
 
-    document.querySelectorAll('.password-toggle').forEach(function (button) {
+      document.querySelectorAll('.password-toggle').forEach(function (button) {
         button.addEventListener('click', function () {
             var input = document.getElementById(button.getAttribute('aria-controls'));
             if (!input) return;
@@ -37,6 +37,14 @@
             button.setAttribute('aria-pressed', visible ? 'false' : 'true');
         });
     });
+
+    document.querySelectorAll('[data-close-dialog]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var dialog = button.closest('dialog');
+            if (dialog) dialog.close();
+        });
+    });
+
 
     function formatAriary(value) {
         return new Intl.NumberFormat('fr-MG', { maximumFractionDigits: 0 }).format(value) + ' Ar';
@@ -62,16 +70,23 @@
         recalculateOrder();
     }
 
-    document.querySelectorAll('[data-confirm]').forEach(function (button) {
-        button.addEventListener('click', function (event) {
-            var dialogId = button.dataset.confirm;
-            var dialog = document.getElementById(dialogId);
-            if (dialog && typeof dialog.showModal === 'function') {
-                event.preventDefault();
-                dialog.showModal();
+document.querySelectorAll('[data-confirm]').forEach(function (button) {
+    button.addEventListener('click', function (event) {
+        var dialogId = button.dataset.confirm;
+        var dialog = document.getElementById(dialogId);
+
+        if (dialog && typeof dialog.showModal === 'function') {
+            event.preventDefault();
+
+            var orderIdInput = dialog.querySelector('[name="order_id"]');
+            if (orderIdInput) {
+                orderIdInput.value = button.dataset.orderId;
             }
-        });
+
+            dialog.showModal();
+        }
     });
+});
 
     document.querySelectorAll('[data-toast]').forEach(function (button) {
         button.addEventListener('click', function () {

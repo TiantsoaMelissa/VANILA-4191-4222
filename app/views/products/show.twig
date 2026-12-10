@@ -1,5 +1,60 @@
 {% extends 'layout.twig' %}
+
 {% block body %}
-<div class="page-header"><div><p class="eyebrow">{{ product.category }}</p><h1>{{ product.name }}</h1></div><a class="btn btn-secondary" href="{{ base_url }}products">Retour</a></div>
-<div class="grid-2"><section class="card"><div class="product-image" style="height:320px">◇</div></section><section class="card"><div class="card-body"><p>{{ product.description }}</p><dl class="detail-grid"><div class="detail-item"><dt>Prix</dt><dd>{{ product.price }}</dd></div><div class="detail-item"><dt>Disponibilité</dt><dd><span class="badge {{ product.available ? 'badge-success' : 'badge-danger' }}">{{ product.available ? 'Disponible' : 'Indisponible' }}</span></dd></div></dl>{% if permissions.manage_products %}<button class="btn btn-primary" type="button" data-toast="Modification disponible après intégration backend">Modifier le produit</button>{% endif %}</div></section></div>
+<div class="page-header">
+    <div>
+        <p class="eyebrow">{{ product.category }}</p>
+        <h1>{{ product.name }}</h1>
+    </div>
+    <a class="btn btn-secondary" href="{{ base_url }}products">Retour</a>
+</div>
+
+<div class="grid-2">
+    <section class="card">
+        <div class="product-image" style="height:320px">◇</div>
+    </section>
+
+    <section class="card">
+        <div class="card-body">
+            <p>{{ product.description }}</p>
+
+            <dl class="detail-grid">
+                <div class="detail-item">
+                    <dt>Prix</dt>
+                    <dd>{{ product.price }}</dd>
+                </div>
+
+                <div class="detail-item">
+                    <dt>Quantité</dt>
+                    <dd>{{ product.quantity }}</dd>
+                </div>
+
+                <div class="detail-item">
+                    <dt>Disponibilité</dt>
+                    <dd>
+                        <span class="badge {{ product.available ? 'badge-success' : 'badge-danger' }}">
+                            {{ product.available ? 'Disponible' : 'Indisponible' }}
+                        </span>
+                    </dd>
+                </div>
+            </dl>
+
+            {% if permissions.manage_products %}
+                <div class="form-actions">
+                    <a class="btn btn-primary" href="{{ base_url }}products/{{ product.id }}/edit">
+                        Modifier le produit
+                    </a>
+
+                    <form method="POST" action="{{ base_url }}products/{{ product.id }}/delete"
+                          onsubmit="return confirm('Voulez-vous vraiment supprimer ce produit ?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button class="btn btn-secondary" type="submit">
+                            Supprimer
+                        </button>
+                    </form>
+                </div>
+            {% endif %}
+        </div>
+    </section>
+</div>
 {% endblock %}

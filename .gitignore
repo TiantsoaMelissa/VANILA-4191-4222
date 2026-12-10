@@ -14,3 +14,5 @@
 /phpunit.xml
 /coverage/
 /clover.xml
+/storage/product-photos/*
+!/storage/product-photos/.gitkeep

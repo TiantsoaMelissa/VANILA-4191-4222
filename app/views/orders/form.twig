@@ -1,15 +1,193 @@
 {% extends 'layout.twig' %}
 {% block body %}
-<div class="page-header"><div><p class="eyebrow">Nouvelle vente</p><h1>Créer une commande</h1></div><a class="btn btn-secondary" href="{{ base_url }}orders">Retour</a></div>
-<form class="grid-main">
-    <section class="card"><header class="card-header"><h2>Produits commandés</h2></header><div class="card-body"><div class="field"><label for="client">Client</label><select id="client" name="client_id">{% for client in clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></div><div class="order-lines" id="order-lines">
-        {% for product in products %}
-        <div class="order-line" data-price="{{ product.price }}">
-            <div class="grid-2" style="align-items:end"><div class="field"><span><strong>{{ product.name }}</strong></span><span class="eyebrow">{{ product.price }} Ar</span></div><div class="field"><label for="qty-{{ product.id }}">Quantité</label><input id="qty-{{ product.id }}" data-quantity type="number" min="0" value="{{ loop.first ? 1 : 0 }}" name="quantities[{{ product.id }}]"></div></div>
-            <div class="order-total"><span>Sous-total</span><strong data-subtotal>0 Ar</strong></div>
+
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Nouvelle vente</p>
+        <h1>Créer une commande</h1>
+    </div>
+    <a class="btn btn-secondary" href="{{ base_url }}orders">Retour</a>
+</div>
+
+<form class="grid-main" method="post" action="{{ base_url }}orders">
+
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <section class="card">
+        <header class="card-header">
+            <h2>Produits commandés</h2>
+        </header>
+
+        <div class="card-body">
+
+            <div class="field">
+                <label for="client">Client</label>
+                <select id="client" name="client_id" required>
+                    <option value="">Sélectionner un client</option>
+                    {% for client in clients %}
+                        <option value="{{ client.id }}">{{ client.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="order-lines" id="order-lines">
+
+                {% for product in products %}
+                    <div class="order-line"
+                         data-price="{{ product.price }}">
+
+                        <div class="grid-2" style="align-items:end">
+
+                            <div class="field">
+                                <span><strong>{{ product.name }}</strong></span>
+                                <span class="eyebrow">{{ product.price }} Ar</span>
+                                <span class="eyebrow">Stock : {{ product.quantity }}</span>
+                            </div>
+
+                            <div class="field">
+                                <label for="qty-{{ product.id }}">Quantité</label>
+                                <input
+                                    id="qty-{{ product.id }}"
+                                    data-quantity
+                                    type="number"
+                                    min="0"
+                                    max="{{ product.quantity }}"
+                                    value="0"
+                                    name="quantities[{{ product.id }}]"
+                                >
+                            </div>
+
+                        </div>
+
+                        <div class="order-total">
+                            <span>Sous-total</span>
+                            <strong data-subtotal>0 Ar</strong>
+                        </div>
+
+                    </div>
+                {% else %}
+                    <p>Aucun produit disponible.</p>
+                {% endfor %}
+
+            </div>
         </div>
-        {% endfor %}
-    </div></div></section>
-    <aside class="card"><header class="card-header"><h2>Récapitulatif</h2></header><div class="card-body"><div class="field"><label for="pickup">Date de retrait</label><input id="pickup" name="pickup_at" type="datetime-local"></div><div class="field" style="margin-top:16px"><label for="notes">Notes de personnalisation</label><textarea id="notes" name="notes"></textarea></div><div class="order-total" style="margin-top:16px"><span>Total</span><strong data-order-total>0 Ar</strong></div><button class="btn btn-primary" type="button" style="width:100%;margin-top:16px" data-toast="Les montants doivent être recalculés et vérifiés par le backend">Créer la commande</button></aside>
+    </section>
+
+    <aside class="card">
+        <header class="card-header">
+            <h2>Récapitulatif</h2>
+        </header>
+
+        <div class="card-body">
+
+            <div class="field">
+                <label for="reception-type">Mode de réception</label>
+                <select id="reception-type" name="reception_type" required>
+                    <option value="RETRAIT">Retrait en boutique</option>
+                    <option value="LIVRAISON">Livraison</option>
+                </select>
+            </div>
+
+            <div class="field" style="margin-top:16px">
+                <label for="reception-date">Date de réception</label>
+                <input
+                    id="reception-date"
+                    name="reception_date"
+                    type="datetime-local"
+                    required
+                >
+            </div>
+
+            <div id="delivery-fields" style="display:block;">
+
+                <div class="field" style="margin-top:16px">
+                    <label for="delivery-address">Adresse de livraison</label>
+                    <textarea id="delivery-address" name="delivery_address"></textarea>
+                </div>
+
+                <div class="field" style="margin-top:16px">
+                    <label for="delivery-phone">Téléphone</label>
+                    <input id="delivery-phone" name="delivery_phone" type="tel">
+                </div>
+
+                <div class="field" style="margin-top:16px">
+                    <label for="delivery-instructions">Instructions de livraison</label>
+                    <textarea id="delivery-instructions" name="delivery_instructions"></textarea>
+                </div>
+
+            </div>
+
+            <div class="order-total" style="margin-top:16px">
+                <span>Total</span>
+                <strong data-order-total>0 Ar</strong>
+            </div>
+
+            <button
+                class="btn btn-primary"
+                type="submit"
+                style="width:100%;margin-top:16px"
+            >
+                Créer la commande
+            </button>
+
+        </div>
+    </aside>
+
 </form>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const lines = document.querySelectorAll('.order-line');
+    const totalElement = document.querySelector('[data-order-total]');
+    const receptionType = document.getElementById('reception-type');
+    const deliveryFields = document.getElementById('delivery-fields');
+    const deliveryAddress = document.getElementById('delivery-address');
+    const deliveryPhone = document.getElementById('delivery-phone');
+
+    function formatPrice(price) {
+        return new Intl.NumberFormat('fr-FR').format(price) + ' Ar';
+    }
+
+    function calculateTotal() {
+        let total = 0;
+
+        lines.forEach(function (line) {
+            const price = Number(line.dataset.price);
+            const input = line.querySelector('[data-quantity]');
+            const quantity = Number(input.value);
+            const subtotal = price * quantity;
+
+            line.querySelector('[data-subtotal]').textContent =
+                formatPrice(subtotal);
+
+            total += subtotal;
+        });
+
+        totalElement.textContent = formatPrice(total);
+    }
+
+    lines.forEach(function (line) {
+        line.querySelector('[data-quantity]').addEventListener('input', calculateTotal);
+    });
+
+function toggleDeliveryFields() {
+    const isDelivery = receptionType.value === 'LIVRAISON';
+
+    console.log('Mode sélectionné :', receptionType.value);
+    console.log('Affichage livraison :', isDelivery);
+
+    deliveryFields.style.display = isDelivery ? 'block' : 'none';
+
+    deliveryAddress.required = isDelivery;
+    deliveryPhone.required = isDelivery;
+}
+
+    receptionType.addEventListener('change', toggleDeliveryFields);
+
+    toggleDeliveryFields();
+    calculateTotal();
+});
+</script>
+
 {% endblock %}

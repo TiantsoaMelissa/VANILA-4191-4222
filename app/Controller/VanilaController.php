@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Model\Category;
 use flight\database\SimplePdo;
 use flight\Engine;
+use flight\net\UploadedFile;
 use flight\Session;
 use flight\util\Collection;
 use PDOException;
@@ -39,14 +40,12 @@ class VanilaController
 
     private function database(): SimplePdo
     {
-        $db = $this->db;
-
-        if (!$db instanceof SimplePdo) {
+        if ($this->db === null) {
             $this->app->halt(500, 'Connexion à la base de données indisponible.');
             throw new RuntimeException('Connexion à la base de données indisponible.');
         }
 
-        return $db;
+        return $this->db;
     }
 
     private function csrfToken(): string
@@ -82,6 +81,70 @@ class VanilaController
             && hash_equals($token, $data['csrf_token']);
     }
 
+    private function saveProductPhoto(?UploadedFile $file): ?string
+    {
+        if ($file === null || $file->getError() === UPLOAD_ERR_NO_FILE) {
+            return null;
+        }
+
+        if ($file->getError() !== UPLOAD_ERR_OK) {
+            throw new RuntimeException('Erreur lors de l’envoi de la photo.');
+        }
+
+        if ($file->getSize() > 2 * 1024 * 1024) {
+            throw new RuntimeException('La photo ne doit pas dépasser 2 Mo.');
+        }
+
+        $tempPath = $file->getTempName();
+
+        if (!is_uploaded_file($tempPath)) {
+            throw new RuntimeException('Fichier envoyé invalide.');
+        }
+
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mimeType = $finfo->file($tempPath);
+        $extensions = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+        ];
+
+        if (!is_string($mimeType) || !isset($extensions[$mimeType])) {
+            throw new RuntimeException('Format accepté : JPG, PNG ou WebP.');
+        }
+
+        if (@getimagesize($tempPath) === false) {
+            throw new RuntimeException('Le fichier envoyé n’est pas une image valide.');
+        }
+
+        $directory = dirname(__DIR__, 2) . '/storage/product-photos';
+
+        if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
+            throw new RuntimeException('Impossible de créer le dossier des photos.');
+        }
+
+        $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$mimeType];
+
+        if (!move_uploaded_file($tempPath, $directory . '/' . $filename)) {
+            throw new RuntimeException('Impossible d’enregistrer la photo.');
+        }
+
+        return $filename;
+    }
+
+    private function deleteProductPhoto(?string $filename): void
+    {
+        if ($filename === null || !preg_match('/\A[a-f0-9]{32}\.(?:jpg|png|webp)\z/D', $filename)) {
+            return;
+        }
+
+        $path = dirname(__DIR__, 2) . '/storage/product-photos/' . $filename;
+
+        if (is_file($path)) {
+            unlink($path);
+        }
+    }
+
     /**
      * @param array<string,mixed>|Collection $row
      * @return array<string,mixed>
@@ -107,26 +170,6 @@ class VanilaController
         }
 
         return date('d/m/Y', $timestamp);
-    }
-
-        /**
-     * @param array<string,mixed>|null $client
-     * @param array<string,mixed> $old
-     * @return array<string,mixed>
-     */
-    private function clientFormData(
-        ?array $client,
-        string $formAction,
-        ?string $error,
-        array $old = []
-    ): array {
-        return [
-            'client' => $client,
-            'formAction' => $formAction,
-            'csrf_token' => $this->csrfToken(),
-            'error' => $error,
-            'old' => $old,
-        ];
     }
 
     /*
@@ -210,21 +253,18 @@ class VanilaController
 
     public function clientForm(): void
     {
-        $this->render(
-            'clients/form',
-            'Ajouter un client',
-            $this->clientFormData(
-                null,
-                '/clients',
-                null,
-                [
-                    'name' => '',
-                    'phone' => '',
-                    'email' => '',
-                    'address' => '',
-                ]
-            )
-        );
+        $this->render('clients/form', 'Ajouter un client', [
+            'client' => null,
+            'formAction' => '/clients',
+            'csrf_token' => $this->csrfToken(),
+            'error' => null,
+            'old' => [
+                'name' => '',
+                'phone' => '',
+                'email' => '',
+                'address' => '',
+            ],
+        ]);
     }
 
     /*
@@ -246,13 +286,6 @@ class VanilaController
         $address = trim((string) ($data['address'] ?? ''));
         $password = (string) ($data['password'] ?? '');
         $passwordConfirm = (string) ($data['password_confirm'] ?? '');
-
-        $old = [
-            'name' => $name,
-            'phone' => $phone,
-            'email' => $email,
-            'address' => $address,
-        ];
 
         $error = null;
 
@@ -281,11 +314,18 @@ class VanilaController
         }
 
         if ($error !== null) {
-            $this->render(
-                'clients/form',
-                'Ajouter un client',
-                $this->clientFormData(null, '/clients', $error, $old)
-            );
+            $this->render('clients/form', 'Ajouter un client', [
+                'client' => null,
+                'formAction' => '/clients',
+                'csrf_token' => $this->csrfToken(),
+                'error' => $error,
+                'old' => [
+                    'name' => $name,
+                    'phone' => $phone,
+                    'email' => $email,
+                    'address' => $address,
+                ],
+            ]);
             return;
         }
 
@@ -305,16 +345,18 @@ class VanilaController
 
             $this->app->redirect('/clients');
         } catch (PDOException $e) {
-            $this->render(
-                'clients/form',
-                'Ajouter un client',
-                $this->clientFormData(
-                    null,
-                    '/clients',
-                    'Une erreur est survenue lors de la création du client.',
-                    $old
-                )
-            );
+            $this->render('clients/form', 'Ajouter un client', [
+                'client' => null,
+                'formAction' => '/clients',
+                'csrf_token' => $this->csrfToken(),
+                'error' => 'Une erreur est survenue lors de la création du client.',
+                'old' => [
+                    'name' => $name,
+                    'phone' => $phone,
+                    'email' => $email,
+                    'address' => $address,
+                ],
+            ]);
         }
     }
 
@@ -348,11 +390,13 @@ class VanilaController
             'address' => $data['address'] ?? '',
         ];
 
-        $this->render(
-            'clients/form',
-            'Modifier un client',
-            $this->clientFormData($client, '/clients/' . $id, null)
-        );
+        $this->render('clients/form', 'Modifier un client', [
+            'client' => $client,
+            'formAction' => '/clients/' . $id,
+            'csrf_token' => $this->csrfToken(),
+            'error' => null,
+            'old' => [],
+        ]);
     }
 
     /*
@@ -375,6 +419,8 @@ class VanilaController
             return;
         }
 
+        $client = $this->getRowData($row);
+
         $data = $this->app->request()->data->getData();
 
         if (!$this->checkCsrf($data)) {
@@ -382,29 +428,12 @@ class VanilaController
             return;
         }
 
-        $clientData = $this->getRowData($row);
-
-        $client = [
-            'id' => $clientData['id'] ?? $id,
-            'name' => $clientData['username'] ?? '',
-            'phone' => $clientData['telephone'] ?? '',
-            'email' => $clientData['email'] ?? '',
-            'address' => $clientData['address'] ?? '',
-        ];
-
         $name = trim((string) ($data['name'] ?? ''));
         $phone = trim((string) ($data['phone'] ?? ''));
         $email = trim((string) ($data['email'] ?? ''));
         $address = trim((string) ($data['address'] ?? ''));
         $password = (string) ($data['password'] ?? '');
         $passwordConfirm = (string) ($data['password_confirm'] ?? '');
-
-        $old = [
-            'name' => $name,
-            'phone' => $phone,
-            'email' => $email,
-            'address' => $address,
-        ];
 
         $error = null;
 
@@ -434,11 +463,18 @@ class VanilaController
         }
 
         if ($error !== null) {
-            $this->render(
-                'clients/form',
-                'Modifier un client',
-                $this->clientFormData($client, '/clients/' . $id, $error, $old)
-            );
+            $this->render('clients/form', 'Modifier un client', [
+                'client' => $client,
+                'formAction' => '/clients/' . $id,
+                'csrf_token' => $this->csrfToken(),
+                'error' => $error,
+                'old' => [
+                    'name' => $name,
+                    'phone' => $phone,
+                    'email' => $email,
+                    'address' => $address,
+                ],
+            ]);
             return;
         }
 
@@ -474,16 +510,18 @@ class VanilaController
 
             $this->app->redirect('/clients/' . $id);
         } catch (PDOException $e) {
-            $this->render(
-                'clients/form',
-                'Modifier un client',
-                $this->clientFormData(
-                    $client,
-                    '/clients/' . $id,
-                    'Une erreur est survenue lors de la modification.',
-                    $old
-                )
-            );
+            $this->render('clients/form', 'Modifier un client', [
+                'client' => $client,
+                'formAction' => '/clients/' . $id,
+                'csrf_token' => $this->csrfToken(),
+                'error' => 'Une erreur est survenue lors de la modification.',
+                'old' => [
+                    'name' => $name,
+                    'phone' => $phone,
+                    'email' => $email,
+                    'address' => $address,
+                ],
+            ]);
         }
     }
 
@@ -518,7 +556,6 @@ class VanilaController
             'created' => $this->formatDate($data['created_at'] ?? null),
         ];
 
-        // Les vrais noms des colonnes de la table orders sont order_date et total_price.
         $orderRows = $this->database()->fetchAll(
             'SELECT id, order_date, total_price, status
              FROM orders
@@ -532,12 +569,10 @@ class VanilaController
         foreach ($orderRows as $orderRow) {
             $order = $this->getRowData($orderRow);
 
-            $orderId = (int) ($order['id'] ?? 0);
-
             $orders[] = [
-                'id' => $orderId,
+                'id' => $order['id'] ?? 0,
                 'number' => 'VNL-' . str_pad(
-                    (string) $orderId,
+                    (string) ($order['id'] ?? 0),
                     4,
                     '0',
                     STR_PAD_LEFT
@@ -611,38 +646,522 @@ class VanilaController
      * PRODUITS
      */
 
-    public function products(): void
-    {
-        $this->render('products/index', 'Produits', [
-            'products' => [
-                ['id' => 1, 'name' => 'Gâteau vanille', 'category' => 'Gâteaux', 'price' => '38 000 Ar', 'available' => true],
-                ['id' => 2, 'name' => 'Tarte aux fruits', 'category' => 'Tartes', 'price' => '28 000 Ar', 'available' => true],
-                ['id' => 3, 'name' => 'Croissant au beurre', 'category' => 'Viennoiseries', 'price' => '4 500 Ar', 'available' => false],
-            ],
-            'demoData' => true,
-        ]);
+    /**
+     * @param array<string,mixed>|null $product
+     * @param array<string,mixed> $old
+     * @return array<string,mixed>
+     */
+    private function productFormData(
+        ?array $product,
+        string $formAction,
+        ?string $error,
+        array $old = []
+    ): array {
+        $rows = $this->database()->fetchAll(
+            'SELECT id, name FROM categories ORDER BY name ASC'
+        );
+
+        $categories = [];
+
+        foreach ($rows as $row) {
+            $categories[] = $this->getRowData($row);
+        }
+
+        return [
+            'product' => $product,
+            'categories' => $categories,
+            'formAction' => $formAction,
+            'csrf_token' => $this->csrfToken(),
+            'error' => $error,
+            'old' => $old,
+        ];
     }
 
-    public function productDetail(): void
+    public function products(): void
+{
+    $query = $this->app->request()->query;
+
+    $search = trim((string) ($query['search'] ?? ''));
+    $categoryId = (int) ($query['category'] ?? 0);
+    $availability = (string) ($query['availability'] ?? '');
+    $sort = (string) ($query['sort'] ?? 'newest');
+
+    $sql = 'FROM products p
+            INNER JOIN categories c ON c.id = p.category_id
+            WHERE p.deleted_at IS NULL';
+
+    $params = [];
+
+    if ($search !== '') {
+        $sql .= ' AND (p.name LIKE ? OR c.name LIKE ?)';
+        $params[] = '%' . $search . '%';
+        $params[] = '%' . $search . '%';
+    }
+
+    if ($categoryId > 0) {
+        $sql .= ' AND p.category_id = ?';
+        $params[] = $categoryId;
+    }
+
+    if ($availability === 'available') {
+        $sql .= ' AND p.available = 1';
+    } elseif ($availability === 'unavailable') {
+        $sql .= ' AND p.available = 0';
+    }
+
+    $sortOptions = [
+        'newest' => 'p.created_at DESC',
+        'oldest' => 'p.created_at ASC',
+        'name_asc' => 'p.name ASC',
+        'name_desc' => 'p.name DESC',
+        'price_asc' => 'p.price ASC',
+        'price_desc' => 'p.price DESC',
+    ];
+
+    $orderBy = $sortOptions[$sort] ?? $sortOptions['newest'];
+
+    // Compter le nombre total de produits correspondant aux filtres
+$countRow = $this->database()->fetchRow(
+    'SELECT COUNT(*) AS total ' . $sql,
+    $params
+);
+
+$totalProducts = 0;
+
+if ($countRow !== null) {
+    $countData = $this->getRowData($countRow);
+    $totalProducts = (int) ($countData['total'] ?? 0);
+}
+
+    // Calculer la pagination
+    $productsPerPage = 8;
+    $totalPages = max(1, (int) ceil($totalProducts / $productsPerPage));
+
+    $currentPage = max(1, (int) ($query['page'] ?? 1));
+    $currentPage = min($currentPage, $totalPages);
+
+    $offset = ($currentPage - 1) * $productsPerPage;
+
+    // Récupérer uniquement les produits de la page actuelle
+    $rows = $this->database()->fetchAll(
+        'SELECT p.id, p.name, p.price, p.available, p.photo, c.name AS category '
+        . $sql
+        . ' ORDER BY ' . $orderBy . ' LIMIT ' . $productsPerPage . ' OFFSET ' . $offset,
+        $params
+    );
+
+    $products = [];
+
+    foreach ($rows as $row) {
+        $data = $this->getRowData($row);
+
+        $products[] = [
+            'id' => $data['id'] ?? 0,
+            'name' => $data['name'] ?? '',
+            'category' => $data['category'] ?? '',
+            'price' => number_format((float) ($data['price'] ?? 0), 0, ',', ' ') . ' Ar',
+            'available' => (bool) ($data['available'] ?? false),
+            'photo' => !empty($data['photo']) ? '/products/' . (int) ($data['id'] ?? 0) . '/photo' : null,
+        ];
+    }
+
+    $categoryRows = $this->database()->fetchAll(
+        'SELECT id, name FROM categories ORDER BY name ASC'
+    );
+
+    $categories = [];
+
+    foreach ($categoryRows as $row) {
+        $categories[] = $this->getRowData($row);
+    }
+
+    $this->render('products/index', 'Produits', [
+        'products' => $products,
+        'categories' => $categories,
+        'filters' => [
+            'search' => $search,
+            'category' => $categoryId,
+            'availability' => $availability,
+            'sort' => $sort,
+        ],
+        'pagination' => [
+            'currentPage' => $currentPage,
+            'totalPages' => $totalPages,
+            'totalProducts' => $totalProducts,
+        ],
+        'demoData' => false,
+        'csrf_token' => $this->csrfToken(),
+    ]);
+}
+    public function productPhoto(string $id): void
     {
+        $id = (int) $id;
+        $row = $this->database()->fetchRow(
+            'SELECT photo FROM products WHERE id = ? AND deleted_at IS NULL',
+            [$id]
+        );
+
+        if ($row === null) {
+            $this->app->halt(404, 'Produit introuvable.');
+            return;
+        }
+
+        $data = $this->getRowData($row);
+        $filename = $data['photo'] ?? null;
+
+        if (!is_string($filename) || !preg_match('/\A[a-f0-9]{32}\.(?:jpg|png|webp)\z/D', $filename)) {
+            $this->app->halt(404, 'Photo introuvable.');
+            return;
+        }
+
+        $path = dirname(__DIR__, 2) . '/storage/product-photos/' . $filename;
+        if (!is_file($path)) {
+            $this->app->halt(404, 'Photo introuvable.');
+            return;
+        }
+
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mimeType = $finfo->file($path);
+        $allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+        $content = file_get_contents($path);
+
+        if (!is_string($mimeType) || !in_array($mimeType, $allowedTypes, true) || $content === false) {
+            $this->app->halt(404, 'Photo introuvable.');
+            return;
+        }
+
+        $response = $this->app->response();
+        $response->header('Content-Type', $mimeType);
+        $response->header('X-Content-Type-Options', 'nosniff');
+        $response->header('Cache-Control', 'private, max-age=3600');
+        $response->write($content);
+    }
+
+    public function productDetail(string $id): void
+    {
+        $id = (int) $id;
+
+        $row = $this->database()->fetchRow(
+            'SELECT p.id, p.name, p.description, p.price, p.quantity,
+                    p.available, p.photo, p.created_at, c.name AS category
+             FROM products p
+             INNER JOIN categories c ON c.id = p.category_id
+             WHERE p.id = ? AND p.deleted_at IS NULL',
+            [$id]
+        );
+
+        if ($row === null) {
+            $this->app->halt(404, 'Produit introuvable.');
+            return;
+        }
+
+        $data = $this->getRowData($row);
+
+        $product = [
+            'id' => $data['id'] ?? $id,
+            'name' => $data['name'] ?? '',
+            'category' => $data['category'] ?? '',
+            'description' => $data['description'] ?? '',
+            'price' => number_format((float) ($data['price'] ?? 0), 0, ',', ' ') . ' Ar',
+            'quantity' => $data['quantity'] ?? 0,
+            'available' => (bool) ($data['available'] ?? false),
+            'photo' => !empty($data['photo']) ? '/products/' . $id . '/photo' : null,
+        ];
+
         $this->render('products/show', 'Détail du produit', [
-            'product' => [
-                'id' => 1,
-                'name' => 'Gâteau vanille',
-                'category' => 'Gâteaux',
-                'price' => '38 000 Ar',
-                'available' => true,
-                'description' => 'Génoise légère, crème vanille et décor artisanal.',
-            ],
-            'demoData' => true,
+            'product' => $product,
+            'csrf_token' => $this->csrfToken(),
+            'demoData' => false,
         ]);
     }
 
     public function productForm(): void
     {
-        $this->render('products/form', 'Ajouter un produit', [
-            'demoData' => true,
-        ]);
+        $this->render(
+            'products/form',
+            'Ajouter un produit',
+            $this->productFormData(
+                null,
+                '/products',
+                null,
+                [
+                    'name' => '',
+                    'category_id' => '',
+                    'description' => '',
+                    'price' => '',
+                    'quantity' => '0',
+                    'available' => '1',
+                ]
+            )
+        );
+    }
+
+    public function createProduct(): void
+    {
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $name = trim((string) ($data['name'] ?? ''));
+        $categoryId = filter_var($data['category_id'] ?? null, FILTER_VALIDATE_INT);
+        $description = trim((string) ($data['description'] ?? ''));
+        $price = filter_var($data['price'] ?? null, FILTER_VALIDATE_INT);
+        $quantity = filter_var($data['quantity'] ?? '0', FILTER_VALIDATE_INT);
+        $available = filter_var($data['available'] ?? null, FILTER_VALIDATE_INT);
+
+        $old = [
+            'name' => $name,
+            'category_id' => $data['category_id'] ?? '',
+            'description' => $description,
+            'price' => $data['price'] ?? '',
+            'quantity' => $data['quantity'] ?? '0',
+            'available' => $data['available'] ?? '1',
+        ];
+
+        $error = null;
+
+        if ($name === '' || strlen($name) > 150) {
+            $error = 'Le nom est obligatoire et ne doit pas dépasser 150 caractères.';
+        } elseif ($categoryId === false || $categoryId <= 0) {
+            $error = 'Veuillez sélectionner une catégorie valide.';
+        } elseif ($price === false || $price < 0) {
+            $error = 'Le prix doit être un nombre entier positif ou nul.';
+        } elseif ($quantity === false || $quantity < 0) {
+            $error = 'La quantité doit être un nombre entier positif ou nul.';
+        } elseif (!in_array($available, [0, 1], true)) {
+            $error = 'Disponibilité invalide.';
+        } else {
+            $category = $this->database()->fetchRow(
+                'SELECT id FROM categories WHERE id = ?',
+                [$categoryId]
+            );
+
+            if ($category === null) {
+                $error = 'La catégorie sélectionnée n’existe pas.';
+            }
+        }
+
+        if ($error !== null) {
+            $this->render(
+                'products/form',
+                'Ajouter un produit',
+                $this->productFormData(null, '/products', $error, $old)
+            );
+            return;
+        }
+
+        try {
+            $files = $this->app->request()->getUploadedFiles();
+            $uploadedFile = $files['photo'] ?? null;
+
+            if ($uploadedFile !== null && !$uploadedFile instanceof UploadedFile) {
+                throw new RuntimeException('Fichier envoyé invalide.');
+            }
+
+            $photo = $this->saveProductPhoto($uploadedFile);
+
+            $this->database()->runQuery(
+                'INSERT INTO products
+                 (category_id, name, description, price, quantity, available, photo)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [
+                    $categoryId,
+                    $name,
+                    $description !== '' ? $description : null,
+                    $price,
+                    $quantity,
+                    $available,
+                    $photo,
+                ]
+            );
+
+            $this->app->redirect('/products');
+        } catch (RuntimeException $e) {
+            $this->render(
+                'products/form',
+                'Ajouter un produit',
+                $this->productFormData(null, '/products', $e->getMessage(), $old)
+            );
+        }
+    }
+
+    public function editProduct(string $id): void
+    {
+        $id = (int) $id;
+
+        $row = $this->database()->fetchRow(
+            'SELECT id, category_id, name, description, price, quantity, available, photo
+             FROM products
+             WHERE id = ? AND deleted_at IS NULL',
+            [$id]
+        );
+
+        if ($row === null) {
+            $this->app->halt(404, 'Produit introuvable.');
+            return;
+        }
+
+        $product = $this->getRowData($row);
+
+        $this->render(
+            'products/form',
+            'Modifier un produit',
+            $this->productFormData($product, '/products/' . $id, null)
+        );
+    }
+
+    public function updateProduct(string $id): void
+    {
+        $id = (int) $id;
+
+        $row = $this->database()->fetchRow(
+            'SELECT id, category_id, name, description, price, quantity, available, photo
+             FROM products
+             WHERE id = ? AND deleted_at IS NULL',
+            [$id]
+        );
+
+        if ($row === null) {
+            $this->app->halt(404, 'Produit introuvable.');
+            return;
+        }
+
+        $product = $this->getRowData($row);
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $name = trim((string) ($data['name'] ?? ''));
+        $categoryId = filter_var($data['category_id'] ?? null, FILTER_VALIDATE_INT);
+        $description = trim((string) ($data['description'] ?? ''));
+        $price = filter_var($data['price'] ?? null, FILTER_VALIDATE_INT);
+        $quantity = filter_var($data['quantity'] ?? '0', FILTER_VALIDATE_INT);
+        $available = filter_var($data['available'] ?? null, FILTER_VALIDATE_INT);
+
+        $old = [
+            'name' => $name,
+            'category_id' => $data['category_id'] ?? '',
+            'description' => $description,
+            'price' => $data['price'] ?? '',
+            'quantity' => $data['quantity'] ?? '0',
+            'available' => $data['available'] ?? '1',
+        ];
+
+        $error = null;
+
+        if ($name === '' || strlen($name) > 150) {
+            $error = 'Le nom est obligatoire et ne doit pas dépasser 150 caractères.';
+        } elseif ($categoryId === false || $categoryId <= 0) {
+            $error = 'Veuillez sélectionner une catégorie valide.';
+        } elseif ($price === false || $price < 0) {
+            $error = 'Le prix doit être un nombre entier positif ou nul.';
+        } elseif ($quantity === false || $quantity < 0) {
+            $error = 'La quantité doit être un nombre entier positif ou nul.';
+        } elseif (!in_array($available, [0, 1], true)) {
+            $error = 'Disponibilité invalide.';
+        } else {
+            $category = $this->database()->fetchRow(
+                'SELECT id FROM categories WHERE id = ?',
+                [$categoryId]
+            );
+
+            if ($category === null) {
+                $error = 'La catégorie sélectionnée n’existe pas.';
+            }
+        }
+
+        if ($error !== null) {
+            $this->render(
+                'products/form',
+                'Modifier un produit',
+                $this->productFormData($product, '/products/' . $id, $error, $old)
+            );
+            return;
+        }
+
+        $newPhoto = null;
+
+        try {
+            $files = $this->app->request()->getUploadedFiles();
+            $uploadedFile = $files['photo'] ?? null;
+
+            if ($uploadedFile !== null && !$uploadedFile instanceof UploadedFile) {
+                throw new RuntimeException('Fichier envoyé invalide.');
+            }
+
+            $newPhoto = $this->saveProductPhoto($uploadedFile);
+            $photo = $newPhoto ?? (is_string($product['photo'] ?? null) ? $product['photo'] : null);
+
+            $this->database()->runQuery(
+                'UPDATE products
+                 SET category_id = ?, name = ?, description = ?, price = ?,
+                     quantity = ?, available = ?, photo = ?
+                 WHERE id = ? AND deleted_at IS NULL',
+                [
+                    $categoryId,
+                    $name,
+                    $description !== '' ? $description : null,
+                    $price,
+                    $quantity,
+                    $available,
+                    $photo,
+                    $id,
+                ]
+            );
+
+            if ($newPhoto !== null) {
+                $oldPhoto = $product['photo'] ?? null;
+                if (is_string($oldPhoto) && $oldPhoto !== $newPhoto) {
+                    $this->deleteProductPhoto($oldPhoto);
+                }
+            }
+
+            $this->app->redirect('/products/' . $id);
+        } catch (RuntimeException $e) {
+            if ($newPhoto !== null) {
+                $this->deleteProductPhoto($newPhoto);
+            }
+
+            $this->render(
+                'products/form',
+                'Modifier un produit',
+                $this->productFormData($product, '/products/' . $id, $e->getMessage(), $old)
+            );
+        }
+    }
+
+    public function deleteProduct(string $id): void
+    {
+        $id = (int) $id;
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $product = $this->database()->fetchRow(
+            'SELECT id FROM products WHERE id = ? AND deleted_at IS NULL',
+            [$id]
+        );
+
+        if ($product === null) {
+            $this->app->halt(404, 'Produit introuvable.');
+            return;
+        }
+
+        $this->database()->runQuery(
+            'UPDATE products SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?',
+            [$id]
+        );
+
+        $this->app->redirect('/products');
     }
 
     /*
@@ -806,56 +1325,451 @@ class VanilaController
     /*
      * COMMANDES
      */
+/*
+ * COMMANDES
+ */
 
-    public function orders(): void
-    {
-        $this->render('orders/index', 'Commandes', [
-            'orders' => [
-                ['number' => 'VNL-0046', 'client' => 'Mialy Rasoanaivo', 'order_date' => '06/12/2026', 'pickup' => '10/12/2026', 'total' => '145 000 Ar', 'status' => 'Prête'],
-                ['number' => 'VNL-0045', 'client' => 'Naina Rakoto', 'order_date' => '05/12/2026', 'pickup' => '09/12/2026', 'total' => '72 000 Ar', 'status' => 'En préparation'],
-                ['number' => 'VNL-0044', 'client' => 'Soa Andriamiarina', 'order_date' => '05/12/2026', 'pickup' => '07/12/2026', 'total' => '28 500 Ar', 'status' => 'Confirmée'],
-            ],
-            'demoData' => true,
-        ]);
+public function orders(): void
+{
+    $rows = $this->database()->fetchAll(
+        "SELECT
+            o.id,
+            o.order_date,
+            o.reception_date,
+            o.total_price,
+            o.status,
+            c.username AS client
+        FROM orders o
+        INNER JOIN customers c ON c.id = o.customer_id
+        WHERE o.status != 'ANNULEE'
+        ORDER BY o.id DESC"
+    );
+
+    $orders = [];
+
+    $statusLabels = [
+        'EN_ATTENTE_PAIEMENT' => 'En attente de paiement',
+        'EN_ATTENTE_CONFIRMATION' => 'En attente de confirmation',
+        'CONFIRMEE' => 'Confirmée',
+        'EN_PREPARATION' => 'En préparation',
+        'PRETE' => 'Prête',
+        'TERMINEE' => 'Terminée',
+        'ANNULEE' => 'Annulée',
+    ];
+
+    foreach ($rows as $row) {
+        $data = $this->getRowData($row);
+
+        $orders[] = [
+            'id' => $data['id'],
+            'number' => 'VNL-' . str_pad((string) $data['id'], 4, '0', STR_PAD_LEFT),
+            'client' => $data['client'] ?? '',
+            'order_date' => $this->formatDate($data['order_date'] ?? null),
+            'pickup' => $this->formatDate($data['reception_date'] ?? null),
+            'total' => number_format((int) $data['total_price'], 0, ',', ' ') . ' Ar',
+            'status' => $statusLabels[$data['status']] ?? $data['status'],
+        ];
     }
 
-    public function orderForm(): void
-    {
-        $this->render('orders/form', 'Créer une commande', [
-            'clients' => [
-                ['id' => 1, 'name' => 'Mialy Rasoanaivo'],
-                ['id' => 2, 'name' => 'Naina Rakoto'],
-            ],
-            'products' => [
-                ['id' => 1, 'name' => 'Gâteau vanille', 'price' => 38000],
-                ['id' => 2, 'name' => 'Tarte aux fruits', 'price' => 28000],
-                ['id' => 3, 'name' => 'Croissant au beurre', 'price' => 4500],
-            ],
-            'demoData' => true,
-        ]);
+    $this->render('orders/index', 'Commandes', [
+        'orders' => $orders,
+        'demoData' => false,
+        'csrf_token' => $this->csrfToken(),
+    ]);
+}
+
+
+public function cancelOrder(): void
+{
+    $data = $this->app->request()->data->getData();
+
+    if (!$this->checkCsrf($data)) {
+        $this->app->halt(403, 'Jeton de sécurité invalide.');
+        return;
     }
 
-    public function orderDetail(): void
-    {
-        $this->render('orders/show', 'Commande VNL-0046', [
-            'order' => [
-                'number' => 'VNL-0046',
-                'client' => 'Mialy Rasoanaivo',
-                'phone' => '+261 32 12 345 67',
-                'order_date' => '06/12/2026',
-                'pickup' => '10/12/2026',
-                'status' => 'Prête',
-                'notes' => 'Décoration rose poudré, inscrire Joyeux anniversaire',
-            ],
-            'lines' => [
-                ['name' => 'Gâteau vanille', 'quantity' => 2, 'unit' => 38000],
-                ['name' => 'Tarte aux fruits', 'quantity' => 2, 'unit' => 28000],
-                ['name' => 'Croissant au beurre', 'quantity' => 3, 'unit' => 4500],
-            ],
-            'demoData' => true,
-        ]);
+    $orderId = (int) ($data['order_id'] ?? 0);
+
+    if ($orderId <= 0) {
+        $this->app->halt(400, 'Commande invalide.');
+        return;
     }
 
+    $db = $this->database();
+
+    try {
+        $db->beginTransaction();
+
+        $order = $db->fetchRow(
+            'SELECT id, status FROM orders WHERE id = ?',
+            [$orderId]
+        );
+
+        if ($order === null) {
+            throw new \InvalidArgumentException('Commande introuvable.');
+        }
+
+        $orderData = $this->getRowData($order);
+
+        if (($orderData['status'] ?? '') === 'ANNULEE') {
+            throw new \InvalidArgumentException('Cette commande est déjà annulée.');
+        }
+
+        $lines = $db->fetchAll(
+            'SELECT product_id, quantity
+             FROM order_lines
+             WHERE order_id = ?',
+            [$orderId]
+        );
+
+        foreach ($lines as $line) {
+            $lineData = $this->getRowData($line);
+
+            $db->runQuery(
+                'UPDATE products
+                 SET quantity = quantity + ?
+                 WHERE id = ?',
+                [
+                    (int) $lineData['quantity'],
+                    (int) $lineData['product_id'],
+                ]
+            );
+        }
+
+        $db->runQuery(
+            "UPDATE orders SET status = 'ANNULEE' WHERE id = ?",
+            [$orderId]
+        );
+
+        $db->commit();
+
+        $this->app->redirect('/orders');
+
+    } catch (\InvalidArgumentException $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+
+        $this->app->halt(400, $e->getMessage());
+
+    } catch (\Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+
+        error_log('Erreur annulation commande : ' . $e->getMessage());
+
+        $this->app->halt(500, 'Une erreur est survenue lors de l’annulation.');
+    }
+}
+
+
+public function orderForm(): void
+{
+    $clientRows = $this->database()->fetchAll(
+        'SELECT id, username, telephone
+         FROM customers
+         ORDER BY username ASC'
+    );
+
+    $clients = [];
+
+    foreach ($clientRows as $row) {
+        $data = $this->getRowData($row);
+
+        $clients[] = [
+            'id' => $data['id'] ?? 0,
+            'name' => $data['username'] ?? '',
+            'phone' => $data['telephone'] ?? '',
+        ];
+    }
+
+    $productRows = $this->database()->fetchAll(
+        'SELECT id, name, price, quantity
+         FROM products
+         WHERE deleted_at IS NULL AND available = 1
+         ORDER BY name ASC'
+    );
+
+    $products = [];
+
+    foreach ($productRows as $row) {
+        $data = $this->getRowData($row);
+
+        $products[] = [
+            'id' => $data['id'] ?? 0,
+            'name' => $data['name'] ?? '',
+            'price' => $data['price'] ?? 0,
+            'quantity' => $data['quantity'] ?? 0,
+        ];
+    }
+
+    $this->render('orders/form', 'Créer une commande', [
+        'clients' => $clients,
+        'products' => $products,
+        'csrf_token' => $this->csrfToken(),
+        'demoData' => false,
+    ]);
+}
+
+
+public function createOrder(): void
+{
+    $data = $this->app->request()->data->getData();
+
+    if (!$this->checkCsrf($data)) {
+        $this->app->halt(403, 'Jeton de sécurité invalide.');
+        return;
+    }
+
+    $clientId = (int) ($data['client_id'] ?? 0);
+    $receptionType = (string) ($data['reception_type'] ?? '');
+    $receptionDate = trim((string) ($data['reception_date'] ?? ''));
+    $deliveryAddress = trim((string) ($data['delivery_address'] ?? ''));
+    $deliveryPhone = trim((string) ($data['delivery_phone'] ?? ''));
+    $deliveryInstructions = trim((string) ($data['delivery_instructions'] ?? ''));
+    $quantities = $data['quantities'] ?? [];
+
+    if ($clientId <= 0) {
+        $this->app->halt(400, 'Veuillez sélectionner un client.');
+        return;
+    }
+
+    if (!in_array($receptionType, ['LIVRAISON', 'RETRAIT'], true)) {
+        $this->app->halt(400, 'Mode de réception invalide.');
+        return;
+    }
+
+    if ($receptionDate === '' || strtotime($receptionDate) === false) {
+        $this->app->halt(400, 'Veuillez choisir une date de réception valide.');
+        return;
+    }
+
+    if (
+        $receptionType === 'LIVRAISON'
+        && ($deliveryAddress === '' || $deliveryPhone === '')
+    ) {
+        $this->app->halt(400, 'L’adresse et le téléphone de livraison sont obligatoires.');
+        return;
+    }
+
+    if (!is_array($quantities)) {
+        $this->app->halt(400, 'Quantités invalides.');
+        return;
+    }
+
+    $db = $this->database();
+
+    try {
+        $db->beginTransaction();
+
+        $client = $db->fetchRow(
+            'SELECT id FROM customers WHERE id = ?',
+            [$clientId]
+        );
+
+        if ($client === null) {
+            throw new \InvalidArgumentException('Client introuvable.');
+        }
+
+        $selectedProducts = [];
+        $total = 0;
+
+        foreach ($quantities as $productId => $quantity) {
+            $productId = (int) $productId;
+
+            if ($productId <= 0 || !is_numeric($quantity)) {
+                throw new \InvalidArgumentException('Produit ou quantité invalide.');
+            }
+
+            $quantity = (int) $quantity;
+
+            if ($quantity < 0) {
+                throw new \InvalidArgumentException('Une quantité ne peut pas être négative.');
+            }
+
+            if ($quantity === 0) {
+                continue;
+            }
+
+            $row = $db->fetchRow(
+                'SELECT id, name, price, quantity
+                 FROM products
+                 WHERE id = ? AND deleted_at IS NULL AND available = 1',
+                [$productId]
+            );
+
+            if ($row === null) {
+                throw new \InvalidArgumentException('Un produit sélectionné est indisponible.');
+            }
+
+            $product = $this->getRowData($row);
+            $stock = (int) ($product['quantity'] ?? 0);
+            $price = (int) ($product['price'] ?? 0);
+
+            if ($quantity > $stock) {
+                throw new \InvalidArgumentException(
+                    'Stock insuffisant pour le produit : ' . ($product['name'] ?? '')
+                );
+            }
+
+            $selectedProducts[] = [
+                'id' => $productId,
+                'quantity' => $quantity,
+                'price' => $price,
+            ];
+
+            $total += $price * $quantity;
+        }
+
+        if (empty($selectedProducts)) {
+            throw new \InvalidArgumentException('Veuillez sélectionner au moins un produit.');
+        }
+
+        $db->runQuery(
+            'INSERT INTO orders
+             (customer_id, total_price, reception_type, reception_date,
+              delivery_address, delivery_phone, delivery_instructions)
+             VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [
+                $clientId,
+                $total,
+                $receptionType,
+                date('Y-m-d H:i:s', strtotime($receptionDate)),
+                $receptionType === 'LIVRAISON' ? $deliveryAddress : null,
+                $receptionType === 'LIVRAISON' ? $deliveryPhone : null,
+                $receptionType === 'LIVRAISON' ? $deliveryInstructions : null,
+            ]
+        );
+
+        $orderId = (int) $db->lastInsertId();
+
+        foreach ($selectedProducts as $product) {
+            $db->runQuery(
+                'INSERT INTO order_lines
+                 (order_id, product_id, quantity, unit_price)
+                 VALUES (?, ?, ?, ?)',
+                [
+                    $orderId,
+                    $product['id'],
+                    $product['quantity'],
+                    $product['price'],
+                ]
+            );
+
+            $db->runQuery(
+                'UPDATE products
+                 SET quantity = quantity - ?
+                 WHERE id = ? AND quantity >= ?',
+                [
+                    $product['quantity'],
+                    $product['id'],
+                    $product['quantity'],
+                ]
+            );
+
+            $stockUpdate = $db->query('SELECT changes()');
+
+            if ($stockUpdate === false || (int) $stockUpdate->fetchColumn() !== 1) {
+                throw new \RuntimeException('Impossible de réserver le stock.');
+            }
+        }
+
+        $db->commit();
+
+        $this->app->redirect('/orders/' . $orderId);
+
+    } catch (\InvalidArgumentException $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+
+        $this->app->halt(400, $e->getMessage());
+
+    } catch (\Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+
+        error_log('Erreur création commande : ' . $e->getMessage());
+
+        $this->app->halt(500, 'Une erreur est survenue lors de la création de la commande.');
+    }
+}
+
+
+public function orderDetail(string $id): void
+{
+    $id = (int) $id;
+
+    $db = $this->database();
+
+    $orderRow = $db->fetchRow(
+        'SELECT o.*, c.username, c.telephone
+         FROM orders o
+         INNER JOIN customers c ON c.id = o.customer_id
+         WHERE o.id = ?',
+        [$id]
+    );
+
+    if ($orderRow === null) {
+        $this->app->halt(404, 'Commande introuvable.');
+        return;
+    }
+
+    $data = $this->getRowData($orderRow);
+
+    $lineRows = $db->fetchAll(
+        'SELECT ol.quantity, ol.unit_price, p.name
+         FROM order_lines ol
+         INNER JOIN products p ON p.id = ol.product_id
+         WHERE ol.order_id = ?',
+        [$id]
+    );
+
+    $lines = [];
+
+    foreach ($lineRows as $row) {
+        $line = $this->getRowData($row);
+
+        $lines[] = [
+            'name' => $line['name'] ?? '',
+            'quantity' => (int) ($line['quantity'] ?? 0),
+            'unit' => (int) ($line['unit_price'] ?? 0),
+        ];
+    }
+
+    $statuses = [
+        'EN_ATTENTE_PAIEMENT' => 'En attente de paiement',
+        'EN_ATTENTE_CONFIRMATION' => 'En attente de confirmation',
+        'CONFIRMEE' => 'Confirmée',
+        'EN_PREPARATION' => 'En préparation',
+        'PRETE' => 'Prête',
+        'TERMINEE' => 'Terminée',
+        'ANNULEE' => 'Annulée',
+    ];
+
+    $status = $data['status'] ?? '';
+    $receptionType = $data['reception_type'] ?? '';
+
+    $this->render('orders/show', 'Détail de la commande', [
+        'order' => [
+            'number' => 'VNL-' . str_pad((string) $id, 4, '0', STR_PAD_LEFT),
+            'client' => $data['username'] ?? '',
+            'phone' => $data['telephone'] ?? '',
+            'order_date' => date('d/m/Y H:i', strtotime($data['order_date'])),
+            'pickup' => date('d/m/Y H:i', strtotime($data['reception_date'])),
+            'reception_type' => $receptionType,
+            'delivery_address' => $data['delivery_address'] ?? '',
+            'delivery_phone' => $data['delivery_phone'] ?? '',
+            'delivery_instructions' => $data['delivery_instructions'] ?? '',
+            'status' => $statuses[$status] ?? $status,
+        ],
+        'lines' => $lines,
+        'csrf_token' => $this->csrfToken(),
+        'demoData' => false,
+    ]);
+}
     /*
      * PROFIL ET UTILISATEURS
      */

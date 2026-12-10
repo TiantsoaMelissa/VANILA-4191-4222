@@ -1,13 +1,98 @@
 {% extends 'layout.twig' %}
+
 {% block body %}
-<div class="page-header"><div><p class="eyebrow">Catalogue</p><h1>Ajouter un produit</h1></div><a class="btn btn-secondary" href="{{ base_url }}products">Retour</a></div>
-<form class="card"><div class="card-body form-grid">
-<div class="field"><label for="product-name">Nom</label><input id="product-name" name="name" required></div>
-<div class="field"><label for="product-category">Catégorie</label><select id="product-category" name="category_id"><option>Gâteaux</option><option>Tartes</option><option>Viennoiseries</option></select></div>
-<div class="field"><label for="product-price">Prix en Ariary</label><input id="product-price" name="price" type="number" min="0" required></div>
-<div class="field"><label for="product-available">Disponibilité</label><select id="product-available" name="available"><option value="1">Disponible</option><option value="0">Indisponible</option></select></div>
-<div class="field full"><label for="product-description">Description</label><textarea id="product-description" name="description"></textarea></div>
-<div class="field full"><label for="product-image">Image</label><input id="product-image" name="image" type="file" accept="image/png,image/jpeg,image/webp"></div>
-<div class="form-actions full"><button class="btn btn-secondary" type="reset">Réinitialiser</button><button class="btn btn-primary" type="button" data-toast="Création disponible après intégration backend">Enregistrer</button></div>
-</div></form>
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Catalogue</p>
+        <h1>{{ product ? 'Modifier un produit' : 'Ajouter un produit' }}</h1>
+    </div>
+    <a class="btn btn-secondary" href="{{ base_url }}products">Retour</a>
+</div>
+
+{% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+{% endif %}
+
+<form class="card" method="POST" action="{{ formAction }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="card-body form-grid">
+
+        <div class="field">
+            <label for="product-name">Nom</label>
+            <input
+                id="product-name"
+                name="name"
+                value="{{ old.name ?? product.name ?? '' }}"
+                maxlength="150"
+                required
+            >
+        </div>
+
+        <div class="field">
+            <label for="product-category">Catégorie</label>
+            <select id="product-category" name="category_id" required>
+                <option value="">Choisir une catégorie</option>
+                {% for category in categories %}
+                    <option
+                        value="{{ category.id }}"
+                        {% if (old.category_id ?? product.category_id ?? '') == category.id %}selected{% endif %}
+                    >
+                        {{ category.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="product-price">Prix en Ariary</label>
+            <input
+                id="product-price"
+                name="price"
+                type="number"
+                min="0"
+                step="1"
+                value="{{ old.price ?? product.price ?? '' }}"
+                required
+            >
+        </div>
+
+        <div class="field">
+            <label for="product-quantity">Quantité</label>
+            <input
+                id="product-quantity"
+                name="quantity"
+                type="number"
+                min="0"
+                value="{{ old.quantity ?? product.quantity ?? 0 }}"
+                required
+            >
+        </div>
+
+        <div class="field">
+            <label for="product-available">Disponibilité</label>
+            <select id="product-available" name="available">
+                <option value="1" {% if (old.available ?? product.available ?? 1) == 1 %}selected{% endif %}>Disponible</option>
+                <option value="0" {% if (old.available ?? product.available ?? 1) == 0 %}selected{% endif %}>Indisponible</option>
+            </select
+>
+        </div>	
+		<div class="field full">
+    		<label for="product-photo">Photo du produit</label>
+    		<input id="product-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp">
+    		<small>Formats acceptés : JPG, PNG et WebP. Taille maximale : 2 Mo.</small>
+	</div>
+
+        <div class="field full">
+            <label for="product-description">Description</label>
+            <textarea id="product-description" name="description">{{ old.description ?? product.description ?? '' }}</textarea>
+        </div>
+
+        <div class="form-actions full">
+            <button class="btn btn-secondary" type="reset">Réinitialiser</button>
+            <button class="btn btn-primary" type="submit">Enregistrer</button>
+        </div>
+
+    </div>
+</form>
 {% endblock %}
