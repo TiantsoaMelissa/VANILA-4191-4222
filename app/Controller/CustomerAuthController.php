@@ -46,11 +46,17 @@ class CustomerAuthController
             && hash_equals($token, $data['csrf_token']);
     }
 
+    /*
+     * INSCRIPTION
+     */
+
     public function registerForm(): void
     {
         $this->app->render('auth/register', [
             'csrf_token' => $this->csrfToken(),
             'error' => null,
+            'message' => null,
+            'verification_token' => null,
         ]);
     }
 
@@ -65,22 +71,25 @@ class CustomerAuthController
 
         $username = trim((string) ($data['username'] ?? ''));
         $telephone = trim((string) ($data['telephone'] ?? ''));
+        $email = strtolower(trim((string) ($data['email'] ?? '')));
         $password = (string) ($data['password'] ?? '');
 
         $error = null;
 
-        if ($username === '' || $telephone === '' || $password === '') {
+        if ($username === '' || $telephone === '' || $email === '' || $password === '') {
             $error = 'Tous les champs sont obligatoires.';
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $error = 'Adresse e-mail invalide.';
         } elseif (strlen($password) < 8) {
             $error = 'Le mot de passe doit contenir au moins 8 caractères.';
         } else {
             $existing = $this->db->fetchRow(
-                'SELECT id FROM customers WHERE telephone = ? OR username = ?',
-                [$telephone, $username]
+                'SELECT id FROM customers WHERE telephone = ? OR username = ? OR email = ?',
+                [$telephone, $username, $email]
             );
 
             if ($existing !== null) {
-                $error = 'Ce nom d’utilisateur ou ce numéro de téléphone existe déjà.';
+                $error = 'Ce nom d’utilisateur, ce numéro de téléphone ou cette adresse e-mail existe déjà.';
             }
         }
 
@@ -88,17 +97,19 @@ class CustomerAuthController
             $this->app->render('auth/register', [
                 'csrf_token' => $this->csrfToken(),
                 'error' => $error,
+                'message' => null,
+                'verification_token' => null,
             ]);
             return;
         }
 
         $this->db->runQuery(
-            'INSERT INTO customers (username, telephone, password_hash) VALUES (?, ?, ?)',
-            [$username, $telephone, password_hash($password, PASSWORD_DEFAULT)]
+            'INSERT INTO customers (username, telephone, email, password_hash) VALUES (?, ?, ?, ?)',
+            [$username, $telephone, $email, password_hash($password, PASSWORD_DEFAULT)]
         );
 
         $customer = $this->db->fetchRow(
-            'SELECT id, username FROM customers WHERE telephone = ?',
+            'SELECT id FROM customers WHERE telephone = ?',
             [$telephone]
         );
 
@@ -108,27 +119,79 @@ class CustomerAuthController
         }
 
         $customerData = $customer->getData();
-
         $customerId = $customerData['id'] ?? null;
-        $customerUsername = $customerData['username'] ?? null;
 
-        if ((!is_int($customerId) && !is_string($customerId)) || !is_string($customerUsername)) {
-            $this->app->halt(500, 'Données du compte invalides.');
+        if (!is_int($customerId) && !is_string($customerId)) {
+            $this->app->halt(500, 'Identifiant du compte invalide.');
             return;
         }
 
-        $this->session->regenerate(true);
-        $this->session->set('customer_id', $customerId);
-        $this->session->set('customer_username', $customerUsername);
+        // Génération du jeton de vérification
+        $verificationToken = bin2hex(random_bytes(32));
+        $verificationHash = hash('sha256', $verificationToken);
+        $expiresAt = date('Y-m-d H:i:s', time() + 86400);
 
-        $this->app->redirect('/catalogue');
+        $this->db->runQuery(
+            'INSERT INTO customer_email_verifications (customer_id, token_hash, expires_at) VALUES (?, ?, ?)',
+            [$customerId, $verificationHash, $expiresAt]
+        );
+
+        // Le client doit vérifier son adresse avant de se connecter
+        $this->app->render('auth/register', [
+            'csrf_token' => $this->csrfToken(),
+            'error' => null,
+            'message' => 'Compte créé ! Vérifiez votre adresse e-mail avec le lien ci-dessous.',
+            'verification_token' => $verificationToken,
+        ]);
+
+        return;
     }
+
+    /*
+     * VÉRIFICATION DE L'EMAIL
+     */
+
+    public function verifyEmail(string $token): void
+    {
+        $verification = $this->db->fetchRow(
+            'SELECT id, customer_id FROM customer_email_verifications
+             WHERE token_hash = ? AND verified_at IS NULL AND expires_at > ?',
+            [hash('sha256', $token), date('Y-m-d H:i:s')]
+        );
+
+        if ($verification === null) {
+            $this->app->render('auth/login', [
+                'csrf_token' => $this->csrfToken(),
+                'error' => 'Ce lien de vérification est invalide ou expiré.',
+                'message' => null,
+            ]);
+            return;
+        }
+
+        $verificationData = $verification->getData();
+
+        $this->db->runQuery(
+            'UPDATE customer_email_verifications SET verified_at = ? WHERE id = ?',
+            [date('Y-m-d H:i:s'), $verificationData['id']]
+        );
+
+        $this->app->render('auth/login', [
+            'csrf_token' => $this->csrfToken(),
+            'error' => null,
+            'message' => 'Votre adresse e-mail a été vérifiée. Vous pouvez maintenant vous connecter.',
+        ]);
+    }
+
+    /*
+     * CONNEXION
+     */
 
     public function loginForm(): void
     {
         $this->app->render('auth/login', [
             'csrf_token' => $this->csrfToken(),
             'error' => null,
+            'message' => null,
         ]);
     }
 
@@ -145,7 +208,20 @@ class CustomerAuthController
         $password = (string) ($data['password'] ?? '');
 
         $customer = $this->db->fetchRow(
-            'SELECT id, username, password_hash FROM customers WHERE telephone = ?',
+            'SELECT c.id, c.username, c.password_hash,
+                CASE
+                    WHEN NOT EXISTS (
+                        SELECT 1 FROM customer_email_verifications v
+                        WHERE v.customer_id = c.id
+                    ) THEN 1
+                    WHEN EXISTS (
+                        SELECT 1 FROM customer_email_verifications v
+                        WHERE v.customer_id = c.id AND v.verified_at IS NOT NULL
+                    ) THEN 1
+                    ELSE 0
+                END AS email_verified
+             FROM customers c
+             WHERE c.telephone = ?',
             [$telephone]
         );
 
@@ -156,6 +232,16 @@ class CustomerAuthController
             $this->app->render('auth/login', [
                 'csrf_token' => $this->csrfToken(),
                 'error' => 'Numéro de téléphone ou mot de passe incorrect.',
+                'message' => null,
+            ]);
+            return;
+        }
+
+        if ((int) ($customerData['email_verified'] ?? 0) !== 1) {
+            $this->app->render('auth/login', [
+                'csrf_token' => $this->csrfToken(),
+                'error' => 'Veuillez vérifier votre adresse e-mail avant de vous connecter.',
+                'message' => null,
             ]);
             return;
         }
@@ -172,8 +258,153 @@ class CustomerAuthController
         $this->session->set('customer_id', $customerId);
         $this->session->set('customer_username', $customerUsername);
 
-        $this->app->redirect('/catalogue');
+        $this->app->redirect('/products');
     }
+
+    /*
+     * MOT DE PASSE OUBLIÉ
+     */
+
+    public function forgotPasswordForm(): void
+    {
+        $this->app->render('auth/forgot-password', [
+            'csrf_token' => $this->csrfToken(),
+            'message' => null,
+            'reset_token' => null,
+        ]);
+    }
+
+    public function requestPasswordReset(): void
+    {
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $email = strtolower(trim((string) ($data['email'] ?? '')));
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->app->render('auth/forgot-password', [
+                'csrf_token' => $this->csrfToken(),
+                'message' => 'Veuillez saisir une adresse e-mail valide.',
+                'reset_token' => null,
+            ]);
+            return;
+        }
+
+        $customer = $this->db->fetchRow(
+            'SELECT id FROM customers WHERE email = ?',
+            [$email]
+        );
+
+        $resetToken = null;
+
+        if ($customer !== null) {
+            $customerData = $customer->getData();
+            $customerId = $customerData['id'] ?? null;
+
+            if (!is_int($customerId) && !is_string($customerId)) {
+                $this->app->halt(500, 'Identifiant du client invalide.');
+                return;
+            }
+
+            $token = bin2hex(random_bytes(32));
+            $tokenHash = hash('sha256', $token);
+            $expiresAt = date('Y-m-d H:i:s', time() + 3600);
+
+            $this->db->runQuery(
+                'DELETE FROM customer_password_resets WHERE customer_id = ? AND used_at IS NULL',
+                [$customerId]
+            );
+
+            $this->db->runQuery(
+                'INSERT INTO customer_password_resets (customer_id, token_hash, expires_at) VALUES (?, ?, ?)',
+                [$customerId, $tokenHash, $expiresAt]
+            );
+
+            $resetToken = $token;
+        }
+
+        $this->app->render('auth/forgot-password', [
+            'csrf_token' => $this->csrfToken(),
+            'message' => 'Si cette adresse correspond à un compte, une demande de réinitialisation a été créée.',
+            'reset_token' => $resetToken,
+        ]);
+    }
+
+    /*
+     * FORMULAIRE DE RÉINITIALISATION
+     */
+
+    public function resetPasswordForm(string $token): void
+    {
+        $this->app->render('auth/reset-password', [
+            'csrf_token' => $this->csrfToken(),
+            'token' => $token,
+            'error' => null,
+        ]);
+    }
+
+    /*
+     * RÉINITIALISATION DU MOT DE PASSE
+     */
+
+    public function resetPassword(): void
+    {
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $token = (string) ($data['token'] ?? '');
+        $password = (string) ($data['password'] ?? '');
+        $passwordConfirmation = (string) ($data['password_confirmation'] ?? '');
+
+        if (strlen($password) < 8) {
+            $error = 'Le mot de passe doit contenir au moins 8 caractères.';
+        } elseif ($password !== $passwordConfirmation) {
+            $error = 'Les mots de passe ne correspondent pas.';
+        } else {
+            $reset = $this->db->fetchRow(
+                'SELECT id, customer_id FROM customer_password_resets
+                 WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?',
+                [hash('sha256', $token), date('Y-m-d H:i:s')]
+            );
+
+            if ($reset === null) {
+                $error = 'Ce lien est invalide ou expiré.';
+            } else {
+                $resetData = $reset->getData();
+
+                $this->db->runQuery(
+                    'UPDATE customers SET password_hash = ? WHERE id = ?',
+                    [password_hash($password, PASSWORD_DEFAULT), $resetData['customer_id']]
+                );
+
+                $this->db->runQuery(
+                    'UPDATE customer_password_resets SET used_at = ? WHERE id = ?',
+                    [date('Y-m-d H:i:s'), $resetData['id']]
+                );
+
+                $this->app->redirect('/connexion');
+                return;
+            }
+        }
+
+        $this->app->render('auth/reset-password', [
+            'csrf_token' => $this->csrfToken(),
+            'token' => $token,
+            'error' => $error,
+        ]);
+    }
+
+    /*
+     * DÉCONNEXION
+     */
 
     public function logout(): void
     {

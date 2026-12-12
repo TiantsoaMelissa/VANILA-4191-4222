@@ -92,6 +92,14 @@ $router->group('', function (Router $router) use ($config) {
 
     $router->post('/deconnexion', [CustomerAuthController::class, 'logout']);
 
+    $router->get('/mot-de-passe-oublie', [CustomerAuthController::class, 'forgotPasswordForm']);
+    $router->post('/mot-de-passe-oublie', [CustomerAuthController::class, 'requestPasswordReset']);
+
+    $router->get('/reinitialiser-mot-de-passe/@token:[a-f0-9]+', [CustomerAuthController::class, 'resetPasswordForm']);
+    $router->post('/reinitialiser-mot-de-passe', [CustomerAuthController::class, 'resetPassword']);
+
+    $router->get('/verifier-email/@token:[a-f0-9]+', [CustomerAuthController::class, 'verifyEmail']);
+    
     // Posts demo et API
     if (DatabaseFactory::isEnabled($config)) {
 

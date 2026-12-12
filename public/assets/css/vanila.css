@@ -246,3 +246,11 @@ tbody tr:hover { background: #FFFDFC; }
     color: #fff;
     border-color: #b98258;
 }
+
+.field-success {
+    color: #218838;
+    background: #e8f5e9;
+    padding: 12px;
+    border-radius: 6px;
+    margin-bottom: 15px;
+}

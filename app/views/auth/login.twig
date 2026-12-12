@@ -10,6 +10,10 @@
         <p class="field-error">{{ error }}</p>
     {% endif %}
 
+    {% if message %}
+        <p class="field-success">{{ message }}</p>
+    {% endif %}
+
     <form method="post" action="{{ base_url }}connexion">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
@@ -50,6 +54,10 @@
         <button class="btn btn-primary" type="submit">
             Se connecter
         </button>
+
+        <a href="{{ base_url }}mot-de-passe-oublie">
+            Mot de passe oublié ?
+        </a>
 
         <div class="auth-links">
             <a href="{{ base_url }}inscription">Créer un compte</a>
