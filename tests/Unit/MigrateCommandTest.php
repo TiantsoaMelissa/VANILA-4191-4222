@@ -78,6 +78,10 @@ class MigrateCommandTest extends TestCase
 
     public function testApplyMigrationsToSqlite(): void
     {
+        if (!in_array('sqlite', \PDO::getAvailableDrivers(), true)) {
+            $this->markTestSkipped('Extension pdo_sqlite absente.');
+        }
+
         $config = new Config([
             'database' => [
                 'driver' => 'sqlite',
