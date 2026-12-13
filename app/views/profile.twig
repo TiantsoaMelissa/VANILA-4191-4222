@@ -1,8 +1,65 @@
 {% extends 'layout.twig' %}
+
 {% block body %}
-<div class="page-header"><div><p class="eyebrow">Compte</p><h1>Mon profil</h1></div></div>
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Compte</p>
+        <h1>Mon profil</h1>
+    </div>
+</div>
+
+{% if message %}
+    <div class="alert alert-success">{{ message }}</div>
+{% endif %}
+
 <div class="grid-2">
-<section class="card"><header class="card-header"><h2>Informations personnelles</h2></header><div class="card-body"><div class="profile-header"><span class="profile-avatar">HR</span><div><strong>{{ profile.name }}</strong><div class="text-muted">{{ profile.role }}</div></div></div><form class="form-grid"><div class="field"><label for="profile-name">Nom</label><input id="profile-name" value="{{ profile.name }}"></div><div class="field"><label for="profile-email">E-mail</label><input id="profile-email" type="email" value="{{ profile.email }}"></div><div class="form-actions full"><button class="btn btn-primary" type="button" data-toast="Modification disponible après intégration backend">Enregistrer</button></div></form></div></section>
-<section class="card"><header class="card-header"><h2>Mot de passe</h2></header><div class="card-body"><form class="form-grid"><div class="field full"><label for="current-password">Mot de passe actuel</label><input id="current-password" type="password" autocomplete="current-password"></div><div class="field full"><label for="new-password">Nouveau mot de passe</label><input id="new-password" type="password" autocomplete="new-password"></div><div class="form-actions full"><button class="btn btn-secondary" type="button" data-toast="Modification disponible après intégration backend">Modifier le mot de passe</button></div></form></div></section>
+    <section class="card">
+        <header class="card-header"><h2>Informations personnelles</h2></header>
+        <div class="card-body">
+            <div class="profile-header">
+                <span class="profile-avatar">{{ account.initials|default('V') }}</span>
+                <div>
+                    <strong>{{ profile.name }}</strong>
+                    <div class="text-muted">{{ profile.role }}</div>
+                </div>
+            </div>
+            <p class="form-hint">
+                Votre identifiant et votre rôle sont gérés par un administrateur
+                (commande <code>php runway user:create</code>).
+            </p>
+        </div>
+    </section>
+
+    <section class="card">
+        <header class="card-header"><h2>Préférences d’affichage</h2></header>
+        <div class="card-body">
+            <form class="form-grid" method="post" action="{{ base_url }}profile/preferences">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                {% for key, options in preferenceChoices %}
+                    <div class="field full">
+                        <label for="pref-{{ key }}">{{ preferenceLabels[key] }}</label>
+                        <select id="pref-{{ key }}" name="{{ key }}">
+                            {% for value, label in options %}
+                                <option
+                                    value="{{ value }}"
+                                    {% if preferences[key] == value %}selected{% endif %}
+                                >{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endfor %}
+
+                <div class="form-actions full">
+                    <button class="btn btn-primary" type="submit">Enregistrer mes préférences</button>
+                </div>
+            </form>
+
+            <p class="form-hint">
+                Ces choix sont enregistrés sur le serveur : vous les retrouvez
+                après une déconnexion et depuis un autre poste.
+            </p>
+        </div>
+    </section>
 </div>
 {% endblock %}

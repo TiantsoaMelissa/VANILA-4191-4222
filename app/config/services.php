@@ -13,6 +13,7 @@ use App\Utils\AuditLogger;
 use App\Utils\Config;
 use App\Utils\CurrentUser;
 use App\Utils\DashboardAlerts;
+use App\Utils\UserPreferences;
 use App\Utils\DatabaseFactory;
 use Dice\Dice;
 use flight\database\SimplePdo;
@@ -131,6 +132,8 @@ if ($db instanceof SimplePdo) {
     $substitutions[AuditLogger::class] = new AuditLogger($db);
     // Alertes du tableau de bord (stock bas, commandes en retard)
     $substitutions[DashboardAlerts::class] = new DashboardAlerts($db, $config);
+    // Préférences d'affichage du personnel (table user_preferences)
+    $substitutions[UserPreferences::class] = new UserPreferences($db);
 }
 
 $container = $container->addRule('*', [
@@ -146,6 +149,7 @@ if ($db instanceof SimplePdo) {
     $container = $container->addRule(SimplePdo::class, ['shared' => true]);
     $container = $container->addRule(AuditLogger::class, ['shared' => true]);
     $container = $container->addRule(DashboardAlerts::class, ['shared' => true]);
+    $container = $container->addRule(UserPreferences::class, ['shared' => true]);
 }
 
 $app->registerContainerHandler(function ($class, $params) use ($container) {

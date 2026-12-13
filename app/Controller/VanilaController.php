@@ -12,6 +12,7 @@ use App\Utils\DashboardAlerts;
 use App\Utils\OrderStatus;
 use App\Utils\Permissions;
 use App\Utils\SmoothChart;
+use App\Utils\UserPreferences;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\net\UploadedFile;
@@ -43,6 +44,9 @@ class VanilaController
     /** @var DashboardAlerts|null */
     private $alerts;
 
+    /** @var UserPreferences|null */
+    private $preferences;
+
     public function __construct(
         Engine $app,
         ?SimplePdo $db = null,
@@ -50,7 +54,8 @@ class VanilaController
         ?CurrentUser $currentUser = null,
         ?AuditLogger $auditLogger = null,
         ?Config $config = null,
-        ?DashboardAlerts $alerts = null
+        ?DashboardAlerts $alerts = null,
+        ?UserPreferences $preferences = null
     ) {
         $this->app = $app;
         $this->db = $db;
@@ -59,6 +64,13 @@ class VanilaController
         $this->auditLogger = $auditLogger;
         $this->config = $config;
         $this->alerts = $alerts;
+        $this->preferences = $preferences ?? new UserPreferences($db);
+    }
+
+    /** Préférences d'affichage du personnel connecté, défauts compris. */
+    private function preferences(): UserPreferences
+    {
+        return $this->preferences ?? new UserPreferences($this->db);
     }
 
     /*
@@ -467,6 +479,7 @@ class VanilaController
         }
 
         $alerts = $this->alerts ?? new DashboardAlerts($this->database(), $this->config);
+        $showAlerts = $this->preferences()->showDashboardAlerts($this->currentUser->id());
 
         $totals = $alerts->totals();
         $weekly = $alerts->weeklyOrders();
@@ -498,14 +511,14 @@ class VanilaController
                 ],
             ],
             'chart' => $chart,
-            'alerts' => [
+            'alerts' => $showAlerts ? [
                 'low_stock' => $alerts->lowStockProducts(),
                 'low_stock_count' => $alerts->lowStockCount(),
                 'low_stock_threshold' => $alerts->lowStockThreshold(),
                 'late_orders' => $alerts->lateOrders(),
                 'late_order_count' => $alerts->lateOrderCount(),
                 'late_order_grace_hours' => $alerts->lateOrderGraceHours(),
-            ],
+            ] : null,
             'recentOrders' => $alerts->recentOrders(),
             'demoData' => false,
         ]);
@@ -986,10 +999,14 @@ class VanilaController
 {
     $query = $this->app->request()->query;
 
+    $userId = $this->currentUser->id();
+    $preferences = $this->preferences();
+
     $search = trim((string) ($query['search'] ?? ''));
     $categoryId = (int) ($query['category'] ?? 0);
     $availability = (string) ($query['availability'] ?? '');
-    $sort = (string) ($query['sort'] ?? 'newest');
+    // Sans tri demandé, on applique celui choisi dans le profil.
+    $sort = (string) ($query['sort'] ?? $preferences->productsSort($userId));
 
     $sql = 'FROM products p
             INNER JOIN categories c ON c.id = p.category_id
@@ -1039,7 +1056,7 @@ if ($countRow !== null) {
 }
 
     // Calculer la pagination
-    $productsPerPage = 8;
+    $productsPerPage = $preferences->productsPerPage($userId);
     $totalPages = max(1, (int) ceil($totalProducts / $productsPerPage));
 
     $currentPage = max(1, (int) ($query['page'] ?? 1));
@@ -2270,13 +2287,54 @@ public function orderDetail(string $id): void
 
     public function profile(): void
     {
+        $this->renderProfile(null);
+    }
+
+    /**
+     * Enregistre les préférences d'affichage du personnel connecté.
+     *
+     * Elles vivent en base, pas dans la session : elles survivent à la
+     * déconnexion et suivent l'utilisateur d'un poste à l'autre.
+     */
+    public function updatePreferences(): void
+    {
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $userId = $this->currentUser->id();
+
+        if ($userId === null) {
+            $this->app->redirect('/login');
+            return;
+        }
+
+        $this->preferences()->save($userId, $data);
+
+        $this->renderProfile('Vos préférences ont été enregistrées.');
+    }
+
+    private function renderProfile(?string $message): void
+    {
+        $userId = $this->currentUser->id();
+
         $this->render('profile', 'Mon profil', [
             'profile' => [
-                'name' => 'Hery Rakoto',
-                'email' => 'hery@vanila.mg',
-                'role' => 'Gestionnaire',
+                'name' => $this->currentUser->username() ?? '',
+                'role' => $this->currentUser->roleLabel() ?? '',
             ],
-            'demoData' => true,
+            'preferences' => $this->preferences()->all($userId),
+            'preferenceChoices' => UserPreferences::choices(),
+            'preferenceLabels' => [
+                UserPreferences::PRODUCTS_PER_PAGE => UserPreferences::label(UserPreferences::PRODUCTS_PER_PAGE),
+                UserPreferences::PRODUCTS_SORT => UserPreferences::label(UserPreferences::PRODUCTS_SORT),
+                UserPreferences::SHOW_DASHBOARD_ALERTS => UserPreferences::label(UserPreferences::SHOW_DASHBOARD_ALERTS),
+            ],
+            'message' => $message,
+            'demoData' => false,
         ]);
     }
 

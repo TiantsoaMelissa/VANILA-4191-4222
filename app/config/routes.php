@@ -128,6 +128,7 @@ $router->group('', function (Router $router) use ($config) {
         $router->get('/dashboard', [VanilaController::class, 'dashboard']);
         $router->get('/vanila', [VanilaController::class, 'dashboard']);
         $router->get('/profile', [VanilaController::class, 'profile']);
+        $router->post('/profile/preferences', [VanilaController::class, 'updatePreferences']);
 
         // Utilisateurs
         $router->get('/users', [VanilaController::class, 'users']);
