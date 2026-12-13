@@ -79,6 +79,8 @@ $router->group('', function (Router $router) use ($config) {
     // Utilisateurs
     $router->get('/users', [VanilaController::class, 'users']);
     $router->get('/users/new', [VanilaController::class, 'userForm']);
+    $router->post('/users/@id:[0-9]+/role', [VanilaController::class, 'updateUserRole']);
+
     // Administration — réservée aux administrateurs (AdminMiddleware).
     // Le journal vit en base : sans base de données, la page n'existe pas.
     if (DatabaseFactory::isEnabled($config)) {

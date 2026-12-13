@@ -770,7 +770,7 @@ class VanilaController
         }
 
         $client = $this->database()->fetchRow(
-            'SELECT id FROM customers WHERE id = ?',
+            'SELECT id, username, telephone FROM customers WHERE id = ?',
             [$id]
         );
 
@@ -792,9 +792,22 @@ class VanilaController
             return;
         }
 
+        $clientData = $this->getRowData($client);
+
         $this->database()->runQuery(
             'DELETE FROM customers WHERE id = ?',
             [$id]
+        );
+
+        $this->audit(
+            AuditLogger::ACTION_HARD_DELETE,
+            'customers',
+            $id,
+            [
+                'entite' => 'client',
+                'nom_utilisateur' => (string) ($clientData['username'] ?? ''),
+                'telephone' => (string) ($clientData['telephone'] ?? ''),
+            ]
         );
 
         $this->app->redirect('/clients');
@@ -1305,7 +1318,7 @@ if ($countRow !== null) {
         }
 
         $product = $this->database()->fetchRow(
-            'SELECT id FROM products WHERE id = ? AND deleted_at IS NULL',
+            'SELECT id, name FROM products WHERE id = ? AND deleted_at IS NULL',
             [$id]
         );
 
@@ -1314,9 +1327,21 @@ if ($countRow !== null) {
             return;
         }
 
+        $productData = $this->getRowData($product);
+
         $this->database()->runQuery(
             'UPDATE products SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?',
             [$id]
+        );
+
+        $this->audit(
+            AuditLogger::ACTION_SOFT_DELETE,
+            'products',
+            $id,
+            [
+                'entite' => 'produit',
+                'nom' => (string) ($productData['name'] ?? ''),
+            ]
         );
 
         $this->app->redirect('/products');
@@ -1337,6 +1362,7 @@ if ($countRow !== null) {
 
         $this->render('categories/index', 'Catégories', [
             'categories' => $categories,
+            'csrf_token' => $this->csrfToken(),
             'demoData' => false,
         ]);
     }
@@ -1472,9 +1498,38 @@ if ($countRow !== null) {
     {
         $id = (int) $id;
 
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $category = $this->database()->fetchRow(
+            'SELECT id, name FROM categories WHERE id = ?',
+            [$id]
+        );
+
+        if ($category === null) {
+            $this->app->halt(404, 'Catégorie introuvable.');
+            return;
+        }
+
+        $categoryData = $this->getRowData($category);
+
         $this->database()->runQuery(
             'DELETE FROM categories WHERE id = ?',
             [$id]
+        );
+
+        $this->audit(
+            AuditLogger::ACTION_HARD_DELETE,
+            'categories',
+            $id,
+            [
+                'entite' => 'categorie',
+                'nom' => (string) ($categoryData['name'] ?? ''),
+            ]
         );
 
         $this->app->redirect('/categories');
@@ -1946,14 +2001,109 @@ public function orderDetail(string $id): void
 
     public function users(): void
     {
+        $users = [];
+
+        if ($this->db !== null) {
+            $rows = $this->database()->fetchAll(
+                'SELECT id, username, telephone, role FROM users ORDER BY username ASC'
+            );
+
+            $roleLabels = CurrentUser::roleLabels();
+
+            foreach ($rows as $row) {
+                $data = $this->getRowData($row);
+                $role = strtoupper((string) ($data['role'] ?? ''));
+
+                $users[] = [
+                    'id' => (int) ($data['id'] ?? 0),
+                    'name' => (string) ($data['username'] ?? ''),
+                    'telephone' => (string) ($data['telephone'] ?? ''),
+                    'role' => $role,
+                    'role_label' => $roleLabels[$role] ?? $role,
+                ];
+            }
+        }
+
         $this->render('users/index', 'Utilisateurs', [
-            'users' => [
-                ['name' => 'Hery Rakoto', 'email' => 'hery@vanila.mg', 'role' => 'Gestionnaire', 'active' => true],
-                ['name' => 'Lova Rabe', 'email' => 'lova@vanila.mg', 'role' => 'Utilisateur', 'active' => true],
-                ['name' => 'Mia Razafy', 'email' => 'mia@vanila.mg', 'role' => 'Administrateur', 'active' => true],
-            ],
-            'demoData' => true,
+            'users' => $users,
+            'roles' => CurrentUser::roleLabels(),
+            'currentUserId' => $this->currentUser->id(),
+            'csrf_token' => $this->csrfToken(),
+            'demoData' => false,
         ]);
+    }
+
+    /**
+     * Change le rôle d'un membre du personnel.
+     *
+     * Réservé aux administrateurs ; chaque changement est inscrit au journal.
+     */
+    public function updateUserRole(string $id): void
+    {
+        $id = (int) $id;
+
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        if (!$this->currentUser->isAdmin()) {
+            $this->app->halt(403, 'Seul un administrateur peut changer un rôle.');
+            return;
+        }
+
+        $newRole = strtoupper(trim((string) ($data['role'] ?? '')));
+
+        if (!CurrentUser::isKnownRole($newRole)) {
+            $this->app->halt(400, 'Rôle inconnu.');
+            return;
+        }
+
+        if ($this->currentUser->id() === $id) {
+            $this->app->halt(
+                409,
+                'Vous ne pouvez pas modifier votre propre rôle.'
+            );
+            return;
+        }
+
+        $user = $this->database()->fetchRow(
+            'SELECT id, username, role FROM users WHERE id = ?',
+            [$id]
+        );
+
+        if ($user === null) {
+            $this->app->halt(404, 'Utilisateur introuvable.');
+            return;
+        }
+
+        $userData = $this->getRowData($user);
+        $oldRole = strtoupper((string) ($userData['role'] ?? ''));
+
+        if ($oldRole === $newRole) {
+            $this->app->redirect('/users');
+            return;
+        }
+
+        $this->database()->runQuery(
+            'UPDATE users SET role = ? WHERE id = ?',
+            [$newRole, $id]
+        );
+
+        $this->audit(
+            AuditLogger::ACTION_ROLE_CHANGED,
+            'users',
+            $id,
+            [
+                'nom_utilisateur' => (string) ($userData['username'] ?? ''),
+                'ancien_role' => $oldRole,
+                'nouveau_role' => $newRole,
+            ]
+        );
+
+        $this->app->redirect('/users');
     }
 
     public function userForm(): void

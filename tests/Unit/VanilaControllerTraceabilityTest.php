@@ -336,4 +336,194 @@ class VanilaControllerTraceabilityTest extends TestCase
 
         $this->assertSame([], $this->writes);
     }
+
+    /*
+     * ÉTAPE 3 — SUPPRESSIONS
+     */
+
+    public function testSoftDeletingAProductIsJournaled(): void
+    {
+        $this->signIn();
+        $this->rows['FROM products'] = new Collection(['id' => 8, 'name' => 'Éclair']);
+
+        $app = $this->engine(['csrf_token' => 'tok']);
+        $app->expects($this->once())->method('redirect')->with('/products');
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->deleteProduct('8');
+
+        $this->assertCount(1, $this->writesMatching('UPDATE products SET deleted_at'));
+
+        $journal = $this->writesMatching('INSERT INTO audit_logs');
+
+        $this->assertCount(1, $journal);
+        $this->assertSame(AuditLogger::ACTION_SOFT_DELETE, $journal[0]['params'][0]);
+        $this->assertSame('products', $journal[0]['params'][4]);
+        $this->assertSame(8, $journal[0]['params'][5]);
+        $this->assertSame(
+            ['entite' => 'produit', 'nom' => 'Éclair'],
+            json_decode((string) $journal[0]['params'][6], true)
+        );
+    }
+
+    public function testHardDeletingAClientIsJournaled(): void
+    {
+        $this->signIn();
+        $this->rows['FROM customers'] = new Collection([
+            'id' => 4,
+            'username' => 'client',
+            'telephone' => '0340000001',
+        ]);
+
+        $app = $this->engine(['csrf_token' => 'tok']);
+        $app->expects($this->once())->method('redirect')->with('/clients');
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->deleteClient('4');
+
+        $journal = $this->writesMatching('INSERT INTO audit_logs');
+
+        $this->assertCount(1, $journal);
+        $this->assertSame(AuditLogger::ACTION_HARD_DELETE, $journal[0]['params'][0]);
+        $this->assertSame('customers', $journal[0]['params'][4]);
+        $this->assertSame(4, $journal[0]['params'][5]);
+    }
+
+    public function testHardDeletingACategoryIsJournaledAndNeedsACsrfToken(): void
+    {
+        $this->signIn();
+        $this->rows['FROM categories'] = new Collection(['id' => 2, 'name' => 'Gâteaux']);
+
+        $app = $this->engine(['csrf_token' => 'tok']);
+        $app->expects($this->once())->method('redirect')->with('/categories');
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->deleteCategory('2');
+
+        $journal = $this->writesMatching('INSERT INTO audit_logs');
+
+        $this->assertCount(1, $journal);
+        $this->assertSame(AuditLogger::ACTION_HARD_DELETE, $journal[0]['params'][0]);
+        $this->assertSame('categories', $journal[0]['params'][4]);
+
+        // Sans jeton, aucune suppression
+        $this->writes = [];
+        $app2 = $this->engine([]);
+        $app2->expects($this->once())->method('halt')->with(403, $this->anything());
+
+        $session2 = $this->session();
+        $db2 = $this->database();
+
+        (new VanilaController($app2, $db2, $session2, new CurrentUser($session2), new AuditLogger($db2)))
+            ->deleteCategory('2');
+
+        $this->assertSame([], $this->writes);
+    }
+
+    /*
+     * ÉTAPE 3 — CHANGEMENTS DE RÔLE
+     */
+
+    public function testRoleChangeByAnAdministratorIsJournaled(): void
+    {
+        $this->signIn();
+        $this->rows['FROM users'] = new Collection([
+            'id' => 12,
+            'username' => 'lova',
+            'role' => CurrentUser::ROLE_UTILISATEUR,
+        ]);
+
+        $app = $this->engine([
+            'csrf_token' => 'tok',
+            'role' => 'gestionnaire',
+        ]);
+
+        $app->expects($this->once())->method('redirect')->with('/users');
+        $app->expects($this->never())->method('halt');
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->updateUserRole('12');
+
+        $update = $this->writesMatching('UPDATE users SET role');
+
+        $this->assertCount(1, $update);
+        $this->assertSame([CurrentUser::ROLE_GESTIONNAIRE, 12], $update[0]['params']);
+
+        $journal = $this->writesMatching('INSERT INTO audit_logs');
+
+        $this->assertCount(1, $journal);
+        $this->assertSame(AuditLogger::ACTION_ROLE_CHANGED, $journal[0]['params'][0]);
+        $this->assertSame(
+            [
+                'nom_utilisateur' => 'lova',
+                'ancien_role' => CurrentUser::ROLE_UTILISATEUR,
+                'nouveau_role' => CurrentUser::ROLE_GESTIONNAIRE,
+            ],
+            json_decode((string) $journal[0]['params'][6], true)
+        );
+    }
+
+    public function testRoleChangeIsRefusedToNonAdministrators(): void
+    {
+        $this->signIn(CurrentUser::ROLE_GESTIONNAIRE);
+
+        $app = $this->engine(['csrf_token' => 'tok', 'role' => 'administrateur']);
+
+        $app->expects($this->once())->method('halt')->with(403, $this->anything());
+        $app->expects($this->never())->method('redirect');
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->updateUserRole('12');
+
+        $this->assertSame([], $this->writes);
+    }
+
+    public function testAnAdministratorCannotChangeTheirOwnRole(): void
+    {
+        $this->signIn(CurrentUser::ROLE_ADMINISTRATEUR, 3);
+
+        $app = $this->engine(['csrf_token' => 'tok', 'role' => 'utilisateur']);
+
+        $app->expects($this->once())->method('halt')->with(409, $this->anything());
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->updateUserRole('3');
+
+        $this->assertSame([], $this->writes);
+    }
+
+    public function testUnknownRoleIsRefused(): void
+    {
+        $this->signIn();
+
+        $app = $this->engine(['csrf_token' => 'tok', 'role' => 'root']);
+
+        $app->expects($this->once())->method('halt')->with(400, $this->anything());
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->updateUserRole('12');
+
+        $this->assertSame([], $this->writes);
+    }
 }
