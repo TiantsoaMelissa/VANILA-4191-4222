@@ -9,7 +9,9 @@
  *   @var string $ds
  */
 
+use App\Utils\AuditLogger;
 use App\Utils\Config;
+use App\Utils\CurrentUser;
 use App\Utils\DatabaseFactory;
 use Dice\Dice;
 use flight\database\SimplePdo;
@@ -110,15 +112,22 @@ $session = new Session($sessionOptions);
 $container = new Dice();
 
 // Critical: reuse the same Engine instance; do not construct a new one
+// Identité du personnel connecté (session) : utilisée par les contrôleurs,
+// le garde /admin et le journal d'audit.
+$currentUser = new CurrentUser($session);
+
 $substitutions = [
     Engine::class => $app,
     Config::class => $config,
     Environment::class => $twig,
     Session::class => $session,
+    CurrentUser::class => $currentUser,
 ];
 
 if ($db instanceof SimplePdo) {
     $substitutions[SimplePdo::class] = $db;
+    // Journal des actions sensibles — indisponible sans base de données
+    $substitutions[AuditLogger::class] = new AuditLogger($db);
 }
 
 $container = $container->addRule('*', [
@@ -129,8 +138,10 @@ $container = $container->addRule('*', [
 $container = $container->addRule(Config::class, ['shared' => true]);
 $container = $container->addRule(Environment::class, ['shared' => true]);
 $container = $container->addRule(Session::class, ['shared' => true]);
+$container = $container->addRule(CurrentUser::class, ['shared' => true]);
 if ($db instanceof SimplePdo) {
     $container = $container->addRule(SimplePdo::class, ['shared' => true]);
+    $container = $container->addRule(AuditLogger::class, ['shared' => true]);
 }
 
 $app->registerContainerHandler(function ($class, $params) use ($container) {

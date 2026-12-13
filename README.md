@@ -167,6 +167,7 @@ Full env→config map: **`AGENTS.md`**.
 | `composer analyse` | PHPStan level 8 |
 | `composer check` | PHPUnit + PHPStan |
 | `php runway migrate` | Apply migrations for active driver (`.sql` / `.mysql.sql`) |
+| `php runway user:create` | Create a staff user in `users` (needed for the first administrator) |
 | `php runway --help` | List CLI commands |
 | `php runway config:get` / `config:set` | File config helpers |
 

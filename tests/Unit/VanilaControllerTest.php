@@ -8,10 +8,13 @@ use App\Controller\VanilaController;
 use flight\Engine;
 use PHPUnit\Framework\TestCase;
 use flight\database\SimplePdo;
-use PDO;
+use Tests\Support\FakeRequest;
+use Tests\Support\RequiresSqlite;
 
 class VanilaControllerTest extends TestCase
 {
+    use RequiresSqlite;
+
     public function testDashboardRendersDemoDataAndManagerPermissions(): void
     {
         $app = $this->getMockBuilder(Engine::class)
@@ -42,7 +45,7 @@ class VanilaControllerTest extends TestCase
             ->addMethods(['render'])
             ->getMock();
 
-        $db = new SimplePdo('sqlite::memory:');
+        $db = $this->sqlite();
 
         $db->exec('CREATE TABLE customers (
             id INTEGER PRIMARY KEY,
@@ -83,16 +86,22 @@ class VanilaControllerTest extends TestCase
     }
 
 
-    public function testLoginUsesAuthenticationLayoutContract(): void
+    public function testStaffLoginFormUsesAuthenticationLayoutContract(): void
     {
         $app = $this->getMockBuilder(Engine::class)
             ->disableOriginalConstructor()
-            ->addMethods(['render'])
+            ->addMethods(['render', 'request'])
             ->getMock();
+
+        $app->method('request')->willReturn(FakeRequest::make('GET'));
 
         $app->expects($this->once())
             ->method('render')
-            ->with('auth/login', ['title' => 'Connexion']);
+            ->with('auth/staff-login', [
+                'title' => 'Connexion',
+                'csrf_token' => '',
+                'error' => null,
+            ]);
 
         (new VanilaController($app))->login();
     }

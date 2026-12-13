@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Model\Category;
+use App\Utils\AuditLogger;
+use App\Utils\CurrentUser;
+use App\Utils\Permissions;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\net\UploadedFile;
@@ -24,14 +27,67 @@ class VanilaController
     /** @var Session|null */
     private $session;
 
+    /** @var CurrentUser */
+    private $currentUser;
+
+    /** @var AuditLogger|null */
+    private $auditLogger;
+
     public function __construct(
         Engine $app,
         ?SimplePdo $db = null,
-        ?Session $session = null
+        ?Session $session = null,
+        ?CurrentUser $currentUser = null,
+        ?AuditLogger $auditLogger = null
     ) {
         $this->app = $app;
         $this->db = $db;
         $this->session = $session;
+        $this->currentUser = $currentUser ?? new CurrentUser($session);
+        $this->auditLogger = $auditLogger;
+    }
+
+    /*
+     * JOURNAL DES ACTIONS SENSIBLES
+     */
+
+    /**
+     * Enregistre une action sensible si le journal est disponible.
+     *
+     * @param array<string,mixed> $details Contexte non sensible
+     * @param array{type:string,id:int|null,label:string|null}|null $actor
+     */
+    private function audit(
+        string $action,
+        ?string $targetType = null,
+        ?int $targetId = null,
+        array $details = [],
+        ?array $actor = null
+    ): void {
+        if ($this->auditLogger === null) {
+            return;
+        }
+
+        $this->auditLogger->log(
+            $action,
+            $actor ?? $this->currentUser->actor(),
+            $targetType,
+            $targetId,
+            $details,
+            $this->clientIp()
+        );
+    }
+
+    /** Adresse IP de l'appelant, ou null hors contexte HTTP (tests, CLI). */
+    private function clientIp(): ?string
+    {
+        try {
+            $ip = $this->app->request()->ip;
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        return $ip === '' ? null : $ip;
     }
 
     /*
@@ -176,9 +232,104 @@ class VanilaController
      * AUTHENTIFICATION
      */
 
+    /**
+     * Connexion du personnel (GET affiche le formulaire, POST l'authentifie).
+     *
+     * Chaque échec est inscrit au journal des actions sensibles, sans jamais
+     * enregistrer le mot de passe saisi.
+     */
     public function login(): void
     {
-        $this->renderAuth('auth/login', 'Connexion');
+        $request = $this->app->request();
+
+        if (strtoupper((string) $request->method) !== 'POST') {
+            $this->renderStaffLogin(null);
+            return;
+        }
+
+        $data = $request->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $username = trim((string) ($data['username'] ?? ''));
+        $password = (string) ($data['password'] ?? '');
+
+        $user = null;
+
+        if ($username !== '' && $password !== '' && $this->db !== null) {
+            $user = $this->database()->fetchRow(
+                'SELECT id, username, password_hash, role
+                 FROM users
+                 WHERE username = ? OR telephone = ?',
+                [$username, $username]
+            );
+        }
+
+        $userData = $user !== null ? $this->getRowData($user) : [];
+        $hash = $userData['password_hash'] ?? null;
+
+        if (!is_string($hash) || !password_verify($password, $hash)) {
+            $userId = isset($userData['id']) ? (int) $userData['id'] : null;
+
+            $this->audit(
+                AuditLogger::ACTION_LOGIN_FAILED,
+                'users',
+                $userId,
+                [
+                    'portail' => 'personnel',
+                    'identifiant' => $username,
+                    'raison' => $user === null
+                        ? 'identifiant inconnu'
+                        : 'mot de passe invalide',
+                ],
+                $user === null
+                    ? [
+                        'type' => AuditLogger::ACTOR_ANONYMOUS,
+                        'id' => null,
+                        'label' => null,
+                    ]
+                    : [
+                        'type' => AuditLogger::ACTOR_USER,
+                        'id' => $userId,
+                        'label' => isset($userData['username'])
+                            ? (string) $userData['username']
+                            : null,
+                    ]
+            );
+
+            $this->renderStaffLogin('Identifiant ou mot de passe incorrect.');
+            return;
+        }
+
+        if ($this->session === null) {
+            $this->app->halt(500, 'Session indisponible.');
+            return;
+        }
+
+        $role = isset($userData['role']) ? strtoupper((string) $userData['role']) : '';
+
+        if (!CurrentUser::isKnownRole($role)) {
+            $role = CurrentUser::ROLE_UTILISATEUR;
+        }
+
+        $this->session->regenerate(true);
+        $this->session->set('user_id', (int) ($userData['id'] ?? 0));
+        $this->session->set('user_username', (string) ($userData['username'] ?? ''));
+        $this->session->set('user_role', $role);
+
+        $this->app->redirect('/dashboard');
+    }
+
+    private function renderStaffLogin(?string $error): void
+    {
+        $this->app->render('auth/staff-login', [
+            'title' => 'Connexion',
+            'csrf_token' => $this->csrfToken(),
+            'error' => $error,
+        ]);
     }
 
     public function register(): void
@@ -193,6 +344,13 @@ class VanilaController
 
     public function logout(): void
     {
+        if ($this->session !== null) {
+            $this->session->delete('user_id');
+            $this->session->delete('user_username');
+            $this->session->delete('user_role');
+            $this->session->regenerate(true);
+        }
+
         $this->app->redirect('/login');
     }
 
@@ -1846,9 +2004,13 @@ public function orderDetail(string $id): void
      */
     private function render(string $template, string $title, array $data): void
     {
+        // Rôle réel du personnel connecté ; sinon on conserve le rôle de
+        // démonstration des pages non encore protégées par une authentification.
+        $roleKey = $this->currentUser->roleKey() ?? 'gestionnaire';
+
         $data['title'] = $title;
-        $data['role'] = 'Gestionnaire';
-        $data['permissions'] = $this->permissions('gestionnaire');
+        $data['role'] = $this->currentUser->roleLabel() ?? 'Gestionnaire';
+        $data['permissions'] = $this->permissions($roleKey);
 
         $this->app->render($template, $data);
     }
@@ -1865,34 +2027,6 @@ public function orderDetail(string $id): void
      */
     private function permissions(string $role): array
     {
-        $permissions = [
-            'manage_clients' => false,
-            'delete_clients' => false,
-            'manage_products' => false,
-            'manage_categories' => false,
-            'manage_orders' => false,
-            'view_dashboard' => false,
-            'manage_users' => false,
-        ];
-
-        if ($role === 'gestionnaire' || $role === 'administrateur') {
-            $permissions['manage_clients'] = true;
-            $permissions['delete_clients'] = true;
-            $permissions['manage_products'] = true;
-            $permissions['manage_categories'] = true;
-            $permissions['manage_orders'] = true;
-            $permissions['view_dashboard'] = true;
-        }
-
-        if ($role === 'administrateur') {
-            $permissions['manage_users'] = true;
-        }
-
-        if ($role === 'utilisateur') {
-            $permissions['manage_clients'] = true;
-            $permissions['manage_orders'] = true;
-        }
-
-        return $permissions;
+        return Permissions::forRole($role);
     }
 }
