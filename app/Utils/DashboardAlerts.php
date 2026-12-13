@@ -205,11 +205,13 @@ class DashboardAlerts
         $labels = [];
         $values = [];
 
-        for ($offset = 6; $offset >= 0; $offset--) {
-            $day = strtotime('-' . $offset . ' day');
-            $date = date('Y-m-d', $day === false ? time() : $day);
+        $now = time();
 
-            $labels[] = $days[(int) date('w', $day === false ? time() : $day)];
+        for ($offset = 6; $offset >= 0; $offset--) {
+            $day = $now - ($offset * 86400);
+            $date = date('Y-m-d', $day);
+
+            $labels[] = $days[(int) date('w', $day)];
             $values[] = $this->count(
                 'SELECT COUNT(*) AS total
                  FROM orders

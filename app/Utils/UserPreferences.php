@@ -25,7 +25,7 @@ class UserPreferences
      * Valeurs acceptées par préférence : valeur => libellé affiché.
      * La première de chaque liste est la valeur par défaut.
      *
-     * @var array<string,array<string,string>>
+     * @var array<string,array<array-key,string>>
      */
     private const CHOICES = [
         self::PRODUCTS_PER_PAGE => [
@@ -58,7 +58,7 @@ class UserPreferences
     /**
      * Choix proposés par le formulaire du profil.
      *
-     * @return array<string,array<string,string>>
+     * @return array<string,array<array-key,string>>
      */
     public static function choices(): array
     {
