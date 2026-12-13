@@ -34,10 +34,13 @@
 
             <p>{{ product.description|default('Pas encore de description pour cette création.') }}</p>
 
-            <p class="form-hint">
-                Pour commander, contactez la pâtisserie : votre commande sera
-                enregistrée par l’équipe.
-            </p>
+            {% if product.in_stock %}
+                <a class="btn btn-primary" href="{{ user_url }}commander">Commander</a>
+            {% else %}
+                <p class="form-hint">
+                    Cette création revient bientôt : repassez voir le catalogue.
+                </p>
+            {% endif %}
         </div>
     </article>
 </section>

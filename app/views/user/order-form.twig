@@ -1,0 +1,119 @@
+{% extends 'user/layout.twig' %}
+
+{% block body %}
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Mes commandes</p>
+        <h1>Commander</h1>
+        <p>Choisissez vos créations, puis dites-nous quand et comment les recevoir.</p>
+    </div>
+    <a class="btn btn-secondary" href="{{ user_url }}products">Retour au catalogue</a>
+</div>
+
+{% if error %}
+    <p class="text-danger">{{ error }}</p>
+{% endif %}
+
+<form class="card" method="post" action="{{ user_url }}commandes">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="card-body">
+        <h2>Les créations</h2>
+
+        {% if products %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Création</th>
+                            <th>Prix</th>
+                            <th>Disponible</th>
+                            <th>Quantité</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for product in products %}
+                            <tr>
+                                <td>
+                                    <strong>{{ product.name }}</strong>
+                                    <div class="eyebrow">{{ product.category }}</div>
+                                </td>
+                                <td>{{ product.price }}</td>
+                                <td>{{ product.stock }}</td>
+                                <td>
+                                    <label class="sr-only" for="qty-{{ product.id }}">
+                                        Quantité de {{ product.name }}
+                                    </label>
+                                    <input
+                                        id="qty-{{ product.id }}"
+                                        name="quantities[{{ product.id }}]"
+                                        type="number"
+                                        min="0"
+                                        max="{{ product.stock }}"
+                                        value="{{ product.quantity }}"
+                                    >
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <strong>Rien en stock pour le moment</strong>
+                <span>Repassez bientôt, la fournée arrive.</span>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="card-body form-grid">
+        <h2 class="full">La réception</h2>
+
+        <div class="field">
+            <label for="reception-type">Mode de réception</label>
+            <select id="reception-type" name="reception_type">
+                {% for value, label in receptionTypes %}
+                    <option value="{{ value }}" {{ input.reception_type == value ? 'selected' : '' }}>
+                        {{ label }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="reception-date">Date souhaitée</label>
+            <input
+                id="reception-date"
+                name="reception_date"
+                type="datetime-local"
+                value="{{ input.reception_date }}"
+                required
+            >
+        </div>
+
+        <div class="field">
+            <label for="delivery-address">Adresse de livraison</label>
+            <input id="delivery-address" name="delivery_address" value="{{ input.delivery_address }}">
+            <span class="form-hint">Obligatoire pour une livraison.</span>
+        </div>
+
+        <div class="field">
+            <label for="delivery-phone">Téléphone de livraison</label>
+            <input id="delivery-phone" name="delivery_phone" value="{{ input.delivery_phone }}">
+            <span class="form-hint">Obligatoire pour une livraison.</span>
+        </div>
+
+        <div class="field full">
+            <label for="delivery-instructions">Précisions</label>
+            <textarea id="delivery-instructions" name="delivery_instructions" rows="3">{{ input.delivery_instructions }}</textarea>
+        </div>
+
+        <div class="form-actions full">
+            <a class="btn btn-secondary" href="{{ user_url }}products">Annuler</a>
+            <button class="btn btn-primary" type="submit" {{ products ? '' : 'disabled' }}>
+                Envoyer la commande
+            </button>
+        </div>
+    </div>
+</form>
+{% endblock %}

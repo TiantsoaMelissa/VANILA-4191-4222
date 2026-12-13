@@ -1,0 +1,62 @@
+{% extends 'user/layout.twig' %}
+
+{% block body %}
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Mon espace</p>
+        <h1>Mes commandes</h1>
+        <p>{{ orders|length }} commande(s) à votre nom.</p>
+    </div>
+    <a class="btn btn-primary" href="{{ user_url }}commander">Passer une commande</a>
+</div>
+
+{% if message %}
+    <p class="alert-success">{{ message }}</p>
+{% endif %}
+
+<section class="card">
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Commande</th>
+                    <th>Statut</th>
+                    <th>Réception</th>
+                    <th>Total</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                    <tr>
+                        <td>
+                            <strong>n°{{ order.id }}</strong>
+                            <div class="eyebrow">{{ order.date }} — {{ order.lines_count }} ligne(s)</div>
+                        </td>
+                        <td><span class="badge badge-neutral">{{ order.status_label }}</span></td>
+                        <td>
+                            {{ order.reception }}
+                            <div class="eyebrow">{{ order.reception_date }}</div>
+                        </td>
+                        <td>{{ order.total }}</td>
+                        <td>
+                            <a class="btn btn-text btn-sm" href="{{ user_url }}commandes/{{ order.id }}">
+                                Suivre
+                            </a>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="5">
+                            <div class="empty-state">
+                                <strong>Aucune commande</strong>
+                                <span>Votre première commande apparaîtra ici.</span>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

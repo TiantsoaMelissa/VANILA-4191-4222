@@ -13,6 +13,7 @@ use App\Utils\AuditLogger;
 use App\Utils\Config;
 use App\Utils\CurrentUser;
 use App\Utils\DashboardAlerts;
+use App\Utils\OrderWriter;
 use App\Utils\UserPreferences;
 use App\Utils\DatabaseFactory;
 use Dice\Dice;
@@ -139,6 +140,7 @@ if ($db instanceof SimplePdo) {
     $substitutions[DashboardAlerts::class] = new DashboardAlerts($db, $config);
     // Préférences d'affichage du personnel (table user_preferences)
     $substitutions[UserPreferences::class] = new UserPreferences($db);
+    $substitutions[OrderWriter::class] = new OrderWriter($db);
 }
 
 $container = $container->addRule('*', [
@@ -155,6 +157,7 @@ if ($db instanceof SimplePdo) {
     $container = $container->addRule(AuditLogger::class, ['shared' => true]);
     $container = $container->addRule(DashboardAlerts::class, ['shared' => true]);
     $container = $container->addRule(UserPreferences::class, ['shared' => true]);
+    $container = $container->addRule(OrderWriter::class, ['shared' => true]);
 }
 
 $app->registerContainerHandler(function ($class, $params) use ($container) {

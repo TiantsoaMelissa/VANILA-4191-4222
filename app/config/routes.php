@@ -68,11 +68,19 @@ $router->group('', function (Router $router) use ($config) {
         $router->get('/verifier-email/@token:[a-f0-9]+', [CustomerAuthController::class, 'verifyEmail']);
         $router->post('/renvoyer-verification', [CustomerAuthController::class, 'resendVerification']);
 
-        // Catalogue : réservé aux clients connectés
+        // Catalogue et commandes : réservés aux clients connectés
         $router->group('', function (Router $router) {
             $router->get('/products', [CustomerController::class, 'catalog']);
             $router->get('/products/@id:[0-9]+', [CustomerController::class, 'product']);
             $router->get('/products/@id:[0-9]+/photo', [CustomerController::class, 'photo']);
+
+            // Le client commande et suit ses propres commandes.
+            $router->get('/commander', [CustomerController::class, 'orderForm']);
+            $router->get('/commandes', [CustomerController::class, 'orders']);
+            $router->post('/commandes', [CustomerController::class, 'createOrder']);
+            $router->get('/commandes/@id:[0-9]+', [CustomerController::class, 'order']);
+            $router->post('/commandes/@id:[0-9]+/annuler', [CustomerController::class, 'cancelOrder']);
+            $router->post('/commandes/@id:[0-9]+/reception', [CustomerController::class, 'updateReception']);
         }, [CustomerMiddleware::class]);
 
     });

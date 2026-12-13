@@ -10,6 +10,7 @@ use App\Utils\Config;
 use App\Utils\CurrentUser;
 use App\Utils\DashboardAlerts;
 use App\Utils\OrderStatus;
+use App\Utils\OrderWriter;
 use App\Utils\Permissions;
 use App\Utils\ProductPhoto;
 use App\Utils\SmoothChart;
@@ -48,6 +49,9 @@ class VanilaController
     /** @var UserPreferences|null */
     private $preferences;
 
+    /** @var OrderWriter|null */
+    private $orderWriter;
+
     public function __construct(
         Engine $app,
         ?SimplePdo $db = null,
@@ -56,7 +60,8 @@ class VanilaController
         ?AuditLogger $auditLogger = null,
         ?Config $config = null,
         ?DashboardAlerts $alerts = null,
-        ?UserPreferences $preferences = null
+        ?UserPreferences $preferences = null,
+        ?OrderWriter $orderWriter = null
     ) {
         $this->app = $app;
         $this->db = $db;
@@ -66,6 +71,13 @@ class VanilaController
         $this->config = $config;
         $this->alerts = $alerts;
         $this->preferences = $preferences ?? new UserPreferences($db);
+        $this->orderWriter = $orderWriter;
+    }
+
+    /** Écriture des commandes, partagée avec l'espace client. */
+    private function orderWriter(): OrderWriter
+    {
+        return $this->orderWriter ?? new OrderWriter($this->database());
     }
 
     /** Préférences d'affichage du personnel connecté, défauts compris. */
@@ -1847,99 +1859,18 @@ private function applyOrderStatusChange(
     ?string $comment,
     string $redirectTo
 ): void {
-    $db = $this->database();
-    $oldStatus = '';
-
     try {
-        $db->beginTransaction();
-
-        $order = $db->fetchRow(
-            'SELECT id, status FROM orders WHERE id = ?',
-            [$orderId]
+        $oldStatus = $this->orderWriter()->changeStatus(
+            $orderId,
+            $newStatus,
+            $comment,
+            $this->currentUser->actor()
         );
-
-        if ($order === null) {
-            throw new \InvalidArgumentException('Commande introuvable.');
-        }
-
-        $orderData = $this->getRowData($order);
-        $oldStatus = strtoupper((string) ($orderData['status'] ?? ''));
-
-        if ($oldStatus === $newStatus) {
-            throw new \InvalidArgumentException(
-                'Cette commande est déjà « ' . OrderStatus::label($newStatus) . ' ».'
-            );
-        }
-
-        if (!OrderStatus::canTransition($oldStatus, $newStatus)) {
-            throw new \InvalidArgumentException(
-                'Transition refusée : « ' . OrderStatus::label($oldStatus)
-                . ' » ne peut pas devenir « ' . OrderStatus::label($newStatus) . ' ».'
-            );
-        }
-
-        // L'annulation remet les quantités réservées en stock.
-        if ($newStatus === OrderStatus::ANNULEE) {
-            $lines = $db->fetchAll(
-                'SELECT product_id, quantity
-                 FROM order_lines
-                 WHERE order_id = ?',
-                [$orderId]
-            );
-
-            foreach ($lines as $line) {
-                $lineData = $this->getRowData($line);
-
-                $db->runQuery(
-                    'UPDATE products
-                     SET quantity = quantity + ?
-                     WHERE id = ?',
-                    [
-                        (int) $lineData['quantity'],
-                        (int) $lineData['product_id'],
-                    ]
-                );
-            }
-        }
-
-        $db->runQuery(
-            'UPDATE orders SET status = ? WHERE id = ?',
-            [$newStatus, $orderId]
-        );
-
-        $actor = $this->currentUser->actor();
-
-        $db->runQuery(
-            'INSERT INTO order_status_history
-                (order_id, old_status, new_status, changed_by_type, changed_by_id, changed_by_label, comment, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            [
-                $orderId,
-                $oldStatus,
-                $newStatus,
-                $actor['type'],
-                $actor['id'],
-                $actor['label'],
-                $comment,
-                date('Y-m-d H:i:s'),
-            ]
-        );
-
-        $db->commit();
     } catch (\InvalidArgumentException $e) {
-        if ($db->inTransaction()) {
-            $db->rollBack();
-        }
-
         $this->app->halt(400, $e->getMessage());
         return;
     } catch (\Throwable $e) {
-        if ($db->inTransaction()) {
-            $db->rollBack();
-        }
-
         error_log('Erreur changement de statut de commande : ' . $e->getMessage());
-
         $this->app->halt(500, 'Une erreur est survenue lors du changement de statut.');
         return;
     }
@@ -2018,198 +1949,29 @@ public function createOrder(): void
         return;
     }
 
-    $clientId = (int) ($data['client_id'] ?? 0);
-    $receptionType = (string) ($data['reception_type'] ?? '');
-    $receptionDate = trim((string) ($data['reception_date'] ?? ''));
-    $deliveryAddress = trim((string) ($data['delivery_address'] ?? ''));
-    $deliveryPhone = trim((string) ($data['delivery_phone'] ?? ''));
-    $deliveryInstructions = trim((string) ($data['delivery_instructions'] ?? ''));
-    $quantities = $data['quantities'] ?? [];
-
-    if ($clientId <= 0) {
-        $this->app->halt(400, 'Veuillez sélectionner un client.');
-        return;
-    }
-
-    if (!in_array($receptionType, ['LIVRAISON', 'RETRAIT'], true)) {
-        $this->app->halt(400, 'Mode de réception invalide.');
-        return;
-    }
-
-    if ($receptionDate === '' || strtotime($receptionDate) === false) {
-        $this->app->halt(400, 'Veuillez choisir une date de réception valide.');
-        return;
-    }
-
-    if (
-        $receptionType === 'LIVRAISON'
-        && ($deliveryAddress === '' || $deliveryPhone === '')
-    ) {
-        $this->app->halt(400, 'L’adresse et le téléphone de livraison sont obligatoires.');
-        return;
-    }
-
-    if (!is_array($quantities)) {
-        $this->app->halt(400, 'Quantités invalides.');
-        return;
-    }
-
-    $db = $this->database();
-
     try {
-        $db->beginTransaction();
-
-        $client = $db->fetchRow(
-            'SELECT id FROM customers WHERE id = ? AND deleted_at IS NULL',
-            [$clientId]
-        );
-
-        if ($client === null) {
-            throw new \InvalidArgumentException('Client introuvable.');
-        }
-
-        $selectedProducts = [];
-        $total = 0;
-
-        foreach ($quantities as $productId => $quantity) {
-            $productId = (int) $productId;
-
-            if ($productId <= 0 || !is_numeric($quantity)) {
-                throw new \InvalidArgumentException('Produit ou quantité invalide.');
-            }
-
-            $quantity = (int) $quantity;
-
-            if ($quantity < 0) {
-                throw new \InvalidArgumentException('Une quantité ne peut pas être négative.');
-            }
-
-            if ($quantity === 0) {
-                continue;
-            }
-
-            $row = $db->fetchRow(
-                'SELECT id, name, price, quantity
-                 FROM products
-                 WHERE id = ? AND deleted_at IS NULL AND available = 1',
-                [$productId]
-            );
-
-            if ($row === null) {
-                throw new \InvalidArgumentException('Un produit sélectionné est indisponible.');
-            }
-
-            $product = $this->getRowData($row);
-            $stock = (int) ($product['quantity'] ?? 0);
-            $price = (int) ($product['price'] ?? 0);
-
-            if ($quantity > $stock) {
-                throw new \InvalidArgumentException(
-                    'Stock insuffisant pour le produit : ' . ($product['name'] ?? '')
-                );
-            }
-
-            $selectedProducts[] = [
-                'id' => $productId,
-                'quantity' => $quantity,
-                'price' => $price,
-            ];
-
-            $total += $price * $quantity;
-        }
-
-        if (empty($selectedProducts)) {
-            throw new \InvalidArgumentException('Veuillez sélectionner au moins un produit.');
-        }
-
-        $db->runQuery(
-            'INSERT INTO orders
-             (customer_id, total_price, reception_type, reception_date,
-              delivery_address, delivery_phone, delivery_instructions)
-             VALUES (?, ?, ?, ?, ?, ?, ?)',
+        $orderId = $this->orderWriter()->create(
             [
-                $clientId,
-                $total,
-                $receptionType,
-                date('Y-m-d H:i:s', strtotime($receptionDate)),
-                $receptionType === 'LIVRAISON' ? $deliveryAddress : null,
-                $receptionType === 'LIVRAISON' ? $deliveryPhone : null,
-                $receptionType === 'LIVRAISON' ? $deliveryInstructions : null,
-            ]
+                'customer_id' => $data['client_id'] ?? 0,
+                'reception_type' => $data['reception_type'] ?? '',
+                'reception_date' => $data['reception_date'] ?? '',
+                'delivery_address' => $data['delivery_address'] ?? '',
+                'delivery_phone' => $data['delivery_phone'] ?? '',
+                'delivery_instructions' => $data['delivery_instructions'] ?? '',
+                'quantities' => $data['quantities'] ?? [],
+            ],
+            $this->currentUser->actor()
         );
-
-        $orderId = (int) $db->lastInsertId();
-
-        // Première ligne d'historique : la commande naît sans statut précédent.
-        $creator = $this->currentUser->actor();
-
-        $db->runQuery(
-            'INSERT INTO order_status_history
-                (order_id, old_status, new_status, changed_by_type, changed_by_id, changed_by_label, comment, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            [
-                $orderId,
-                null,
-                OrderStatus::EN_ATTENTE_PAIEMENT,
-                $creator['type'],
-                $creator['id'],
-                $creator['label'],
-                'Création de la commande',
-                date('Y-m-d H:i:s'),
-            ]
-        );
-
-        foreach ($selectedProducts as $product) {
-            $db->runQuery(
-                'INSERT INTO order_lines
-                 (order_id, product_id, quantity, unit_price)
-                 VALUES (?, ?, ?, ?)',
-                [
-                    $orderId,
-                    $product['id'],
-                    $product['quantity'],
-                    $product['price'],
-                ]
-            );
-
-            $db->runQuery(
-                'UPDATE products
-                 SET quantity = quantity - ?
-                 WHERE id = ? AND quantity >= ?',
-                [
-                    $product['quantity'],
-                    $product['id'],
-                    $product['quantity'],
-                ]
-            );
-
-            $stockUpdate = $db->query('SELECT changes()');
-
-            if ($stockUpdate === false || (int) $stockUpdate->fetchColumn() !== 1) {
-                throw new \RuntimeException('Impossible de réserver le stock.');
-            }
-        }
-
-        $db->commit();
-
-        $this->app->redirect('/admin/orders/' . $orderId);
-
     } catch (\InvalidArgumentException $e) {
-        if ($db->inTransaction()) {
-            $db->rollBack();
-        }
-
         $this->app->halt(400, $e->getMessage());
-
+        return;
     } catch (\Throwable $e) {
-        if ($db->inTransaction()) {
-            $db->rollBack();
-        }
-
         error_log('Erreur création commande : ' . $e->getMessage());
-
         $this->app->halt(500, 'Une erreur est survenue lors de la création de la commande.');
+        return;
     }
+
+    $this->app->redirect('/admin/orders/' . $orderId);
 }
 
 

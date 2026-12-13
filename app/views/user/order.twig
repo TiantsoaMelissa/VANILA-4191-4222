@@ -1,0 +1,162 @@
+{% extends 'user/layout.twig' %}
+
+{% block body %}
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Commande du {{ order.date }}</p>
+        <h1>Commande n°{{ order.id }}</h1>
+        <p><span class="badge badge-neutral">{{ order.status_label }}</span></p>
+    </div>
+    <a class="btn btn-secondary" href="{{ user_url }}commandes">Mes commandes</a>
+</div>
+
+{% if message %}
+    <p class="alert-success">{{ message }}</p>
+{% endif %}
+
+{% if error %}
+    <p class="text-danger">{{ error }}</p>
+{% endif %}
+
+<section class="card">
+    <div class="card-body">
+        <h2>Le détail</h2>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Création</th>
+                        <th>Quantité</th>
+                        <th>Prix unitaire</th>
+                        <th>Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for line in lines %}
+                        <tr>
+                            <td>
+                                <a href="{{ user_url }}products/{{ line.product_id }}">{{ line.name }}</a>
+                            </td>
+                            <td>{{ line.quantity }}</td>
+                            <td>{{ line.unit_price }}</td>
+                            <td>{{ line.total }}</td>
+                        </tr>
+                    {% endfor %}
+                    <tr>
+                        <td colspan="3"><strong>Total</strong></td>
+                        <td><strong>{{ order.total }}</strong></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<section class="card">
+    <div class="card-body">
+        <h2>La réception</h2>
+
+        <p>
+            {{ order.reception }} — {{ order.reception_date }}
+            {% if order.delivery_address %}
+                <br>{{ order.delivery_address }} ({{ order.delivery_phone }})
+            {% endif %}
+            {% if order.delivery_instructions %}
+                <br><span class="eyebrow">{{ order.delivery_instructions }}</span>
+            {% endif %}
+        </p>
+
+        {% if canEditReception %}
+            <form method="post" action="{{ user_url }}commandes/{{ order.id }}/reception">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="reception-type">Mode de réception</label>
+                        <select id="reception-type" name="reception_type">
+                            {% for value, label in receptionTypes %}
+                                <option value="{{ value }}" {{ order.reception_type == value ? 'selected' : '' }}>
+                                    {{ label }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label for="reception-date">Date souhaitée</label>
+                        <input
+                            id="reception-date"
+                            name="reception_date"
+                            type="datetime-local"
+                            value="{{ order.reception_date_input }}"
+                            required
+                        >
+                    </div>
+
+                    <div class="field">
+                        <label for="delivery-address">Adresse de livraison</label>
+                        <input id="delivery-address" name="delivery_address" value="{{ order.delivery_address }}">
+                    </div>
+
+                    <div class="field">
+                        <label for="delivery-phone">Téléphone de livraison</label>
+                        <input id="delivery-phone" name="delivery_phone" value="{{ order.delivery_phone }}">
+                    </div>
+
+                    <div class="field full">
+                        <label for="delivery-instructions">Précisions</label>
+                        <textarea id="delivery-instructions" name="delivery_instructions" rows="3">{{ order.delivery_instructions }}</textarea>
+                    </div>
+
+                    <div class="form-actions full">
+                        <button class="btn btn-primary" type="submit">Enregistrer la réception</button>
+                    </div>
+                </div>
+            </form>
+        {% else %}
+            <p class="form-hint">
+                La commande est passée en préparation : contactez la pâtisserie
+                pour tout changement.
+            </p>
+        {% endif %}
+    </div>
+</section>
+
+{% if canCancel %}
+    <section class="card">
+        <div class="card-body">
+            <h2>Annuler</h2>
+            <p class="form-hint">L'annulation remet les créations réservées en stock.</p>
+
+            <form
+                method="post"
+                action="{{ user_url }}commandes/{{ order.id }}/annuler"
+                onsubmit="return confirm('Annuler cette commande ?');"
+            >
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-secondary" type="submit">Annuler ma commande</button>
+            </form>
+        </div>
+    </section>
+{% endif %}
+
+<section class="card">
+    <div class="card-body">
+        <h2>Le suivi</h2>
+
+        <ol class="timeline">
+            {% for step in history %}
+                <li>
+                    <strong>{{ step.to }}</strong>
+                    {% if step.from %}<span class="eyebrow">depuis « {{ step.from }} »</span>{% endif %}
+                    <div class="eyebrow">{{ step.date }}</div>
+                    {% if step.comment %}<p>{{ step.comment }}</p>{% endif %}
+                </li>
+            {% else %}
+                <li><span class="text-muted">Pas encore d'étape enregistrée.</span></li>
+            {% endfor %}
+        </ol>
+    </div>
+</section>
+{% endblock %}
