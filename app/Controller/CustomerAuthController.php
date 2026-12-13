@@ -166,15 +166,7 @@ class CustomerAuthController
             return;
         }
 
-        // Génération du jeton de vérification
-        $verificationToken = bin2hex(random_bytes(32));
-        $verificationHash = hash('sha256', $verificationToken);
-        $expiresAt = date('Y-m-d H:i:s', time() + 86400);
-
-        $this->db->runQuery(
-            'INSERT INTO customer_email_verifications (customer_id, token_hash, expires_at) VALUES (?, ?, ?)',
-            [$customerId, $verificationHash, $expiresAt]
-        );
+        $verificationToken = $this->issueVerificationToken((int) $customerId);
 
         // Le client doit vérifier son adresse avant de se connecter
         $this->app->render('auth/register', [
@@ -185,6 +177,91 @@ class CustomerAuthController
         ]);
 
         return;
+    }
+
+    /**
+     * Émet un jeton de vérification pour un client, en remplaçant celui qui
+     * serait encore en attente.
+     *
+     * Les nouvelles tentatives ne créent donc jamais de second jeton valide :
+     * une seule ligne non vérifiée par client, le lien précédent cesse de
+     * fonctionner dès qu'un nouveau est envoyé.
+     */
+    private function issueVerificationToken(int $customerId): string
+    {
+        $this->db->runQuery(
+            'DELETE FROM customer_email_verifications
+             WHERE customer_id = ? AND verified_at IS NULL',
+            [$customerId]
+        );
+
+        $token = bin2hex(random_bytes(32));
+
+        $this->db->runQuery(
+            'INSERT INTO customer_email_verifications (customer_id, token_hash, expires_at)
+             VALUES (?, ?, ?)',
+            [$customerId, hash('sha256', $token), date('Y-m-d H:i:s', time() + 86400)]
+        );
+
+        return $token;
+    }
+
+    /**
+     * Renvoi du lien de vérification.
+     *
+     * Réponse volontairement identique que l'adresse existe ou non : le
+     * formulaire ne doit pas dire qui est inscrit. Un compte déjà vérifié ne
+     * reçoit pas de nouveau lien.
+     */
+    public function resendVerification(): void
+    {
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $email = strtolower(trim((string) ($data['email'] ?? '')));
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->app->render('auth/login', [
+                'csrf_token' => $this->csrfToken(),
+                'error' => 'Veuillez saisir une adresse e-mail valide.',
+                'message' => null,
+                'verification_token' => null,
+            ]);
+            return;
+        }
+
+        $customer = $this->db->fetchRow(
+            'SELECT c.id
+             FROM customers c
+             WHERE c.email = ?
+               AND NOT EXISTS (
+                   SELECT 1 FROM customer_email_verifications v
+                   WHERE v.customer_id = c.id AND v.verified_at IS NOT NULL
+               )',
+            [$email]
+        );
+
+        $token = null;
+
+        if ($customer !== null) {
+            $customerData = $customer->getData();
+            $customerId = $customerData['id'] ?? null;
+
+            if (is_int($customerId) || (is_string($customerId) && ctype_digit($customerId))) {
+                $token = $this->issueVerificationToken((int) $customerId);
+            }
+        }
+
+        $this->app->render('auth/login', [
+            'csrf_token' => $this->csrfToken(),
+            'error' => null,
+            'message' => 'Si cette adresse attend une vérification, un nouveau lien a été créé.',
+            'verification_token' => $token,
+        ]);
     }
 
     /*
@@ -204,6 +281,7 @@ class CustomerAuthController
                 'csrf_token' => $this->csrfToken(),
                 'error' => 'Ce lien de vérification est invalide ou expiré.',
                 'message' => null,
+                'verification_token' => null,
             ]);
             return;
         }
@@ -219,6 +297,7 @@ class CustomerAuthController
             'csrf_token' => $this->csrfToken(),
             'error' => null,
             'message' => 'Votre adresse e-mail a été vérifiée. Vous pouvez maintenant vous connecter.',
+            'verification_token' => null,
         ]);
     }
 
@@ -232,6 +311,7 @@ class CustomerAuthController
             'csrf_token' => $this->csrfToken(),
             'error' => null,
             'message' => null,
+            'verification_token' => null,
         ]);
     }
 
@@ -281,6 +361,7 @@ class CustomerAuthController
                 'csrf_token' => $this->csrfToken(),
                 'error' => 'Numéro de téléphone ou mot de passe incorrect.',
                 'message' => null,
+                'verification_token' => null,
             ]);
             return;
         }
@@ -296,6 +377,8 @@ class CustomerAuthController
                 'csrf_token' => $this->csrfToken(),
                 'error' => 'Veuillez vérifier votre adresse e-mail avant de vous connecter.',
                 'message' => null,
+                'verification_token' => null,
+                'show_resend' => true,
             ]);
             return;
         }
@@ -368,6 +451,8 @@ class CustomerAuthController
             $tokenHash = hash('sha256', $token);
             $expiresAt = date('Y-m-d H:i:s', time() + 3600);
 
+            // Une seule demande active par client : une nouvelle tentative
+            // remplace la précédente au lieu de s'ajouter à elle.
             $this->db->runQuery(
                 'DELETE FROM customer_password_resets WHERE customer_id = ? AND used_at IS NULL',
                 [$customerId]

@@ -63,5 +63,33 @@
             <a href="{{ base_url }}inscription">Créer un compte</a>
         </div>
     </form>
+
+    {% if verification_token %}
+        <div class="auth-links">
+            <a href="{{ base_url }}verifier-email/{{ verification_token }}">
+                Vérifier mon adresse e-mail
+            </a>
+        </div>
+    {% endif %}
+
+    <form method="post" action="{{ base_url }}renvoyer-verification">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <div class="field">
+            <label for="resend-email">Lien de vérification perdu ?</label>
+            <input
+                id="resend-email"
+                name="email"
+                type="email"
+                autocomplete="email"
+                placeholder="Votre adresse e-mail"
+                required
+            >
+        </div>
+
+        <button class="btn btn-secondary" type="submit">
+            Renvoyer le lien de vérification
+        </button>
+    </form>
 </div>
 {% endblock %}

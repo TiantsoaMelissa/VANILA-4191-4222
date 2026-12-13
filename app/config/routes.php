@@ -59,6 +59,7 @@ $router->group('', function (Router $router) use ($config) {
     $router->post('/reinitialiser-mot-de-passe', [CustomerAuthController::class, 'resetPassword']);
 
     $router->get('/verifier-email/@token:[a-f0-9]+', [CustomerAuthController::class, 'verifyEmail']);
+    $router->post('/renvoyer-verification', [CustomerAuthController::class, 'resendVerification']);
 
     // Erreurs
     $router->get('/403', [VanilaController::class, 'forbidden']);
