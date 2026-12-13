@@ -9,13 +9,14 @@ use flight\Engine;
 use PHPUnit\Framework\TestCase;
 use flight\database\SimplePdo;
 use Tests\Support\FakeRequest;
+use Tests\Support\FakeSession;
 use Tests\Support\RequiresSqlite;
 
 class VanilaControllerTest extends TestCase
 {
     use RequiresSqlite;
 
-    public function testDashboardRendersDemoDataAndManagerPermissions(): void
+    public function testAnonymousSessionGetsNoPermission(): void
     {
         $app = $this->getMockBuilder(Engine::class)
             ->disableOriginalConstructor()
@@ -28,13 +29,87 @@ class VanilaControllerTest extends TestCase
                 'dashboard',
                 $this->callback(static function (array $data): bool {
                     return $data['title'] === 'Tableau de bord'
-                        && $data['demoData'] === true
-                        && $data['permissions']['manage_clients'] === true
-                        && $data['permissions']['manage_users'] === false;
+                        && $data['permissions']['manage_clients'] === false
+                        && $data['permissions']['manage_products'] === false
+                        && $data['permissions']['view_dashboard'] === false
+                        && $data['account']['kind'] === 'guest';
                 })
             );
 
         (new VanilaController($app))->dashboard();
+    }
+
+    public function testManagerSessionGetsTheManagementPermissions(): void
+    {
+        $app = $this->getMockBuilder(Engine::class)
+            ->disableOriginalConstructor()
+            ->addMethods(['render'])
+            ->getMock();
+
+        $app->expects($this->once())
+            ->method('render')
+            ->with(
+                'dashboard',
+                $this->callback(static function (array $data): bool {
+                    return $data['permissions']['manage_clients'] === true
+                        && $data['permissions']['manage_categories'] === true
+                        && $data['permissions']['manage_users'] === false
+                        && $data['account']['kind'] === 'staff'
+                        && $data['account']['name'] === 'lova'
+                        && $data['account']['initials'] === 'L';
+                })
+            );
+
+        $session = FakeSession::withValues($this, [
+            'user_id' => 2,
+            'user_username' => 'lova',
+            'user_role' => 'GESTIONNAIRE',
+        ]);
+
+        (new VanilaController($app, null, $session))->dashboard();
+    }
+
+    public function testCustomerSessionIsShownAsACustomer(): void
+    {
+        $app = $this->getMockBuilder(Engine::class)
+            ->disableOriginalConstructor()
+            ->addMethods(['render'])
+            ->getMock();
+
+        $app->expects($this->once())
+            ->method('render')
+            ->with(
+                'dashboard',
+                $this->callback(static function (array $data): bool {
+                    return $data['account']['kind'] === 'customer'
+                        && $data['account']['name'] === 'Rakoto Soa'
+                        && $data['account']['initials'] === 'RS'
+                        && $data['permissions']['manage_clients'] === false;
+                })
+            );
+
+        $session = FakeSession::withValues($this, [
+            'customer_id' => 9,
+            'customer_username' => 'Rakoto Soa',
+        ]);
+
+        (new VanilaController($app, null, $session))->dashboard();
+    }
+
+    public function testStaffRegistrationIsSentToTheCustomerPortal(): void
+    {
+        $app = $this->getMockBuilder(Engine::class)
+            ->disableOriginalConstructor()
+            ->addMethods(['redirect'])
+            ->getMock();
+
+        $app->expects($this->exactly(2))
+            ->method('redirect')
+            ->withConsecutive(['/inscription'], ['/mot-de-passe-oublie']);
+
+        $controller = new VanilaController($app);
+        $controller->register();
+        $controller->forgotPassword();
     }
 
 

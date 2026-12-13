@@ -401,14 +401,19 @@ class VanilaController
         ]);
     }
 
+    /**
+     * Le personnel n'ouvre pas son compte lui-même : un administrateur le crée
+     * (php runway user:create). La création de compte, c'est le portail client.
+     */
     public function register(): void
     {
-        $this->renderAuth('auth/register', 'Inscription');
+        $this->app->redirect('/inscription');
     }
 
+    /** Le mot de passe oublié est géré par le portail client. */
     public function forgotPassword(): void
     {
-        $this->renderAuth('auth/forgot-password', 'Mot de passe oublié');
+        $this->app->redirect('/mot-de-passe-oublie');
     }
 
     public function logout(): void
@@ -2333,22 +2338,56 @@ public function orderDetail(string $id): void
      */
     private function render(string $template, string $title, array $data): void
     {
-        // Rôle réel du personnel connecté ; sinon on conserve le rôle de
-        // démonstration des pages non encore protégées par une authentification.
-        $roleKey = $this->currentUser->roleKey() ?? 'gestionnaire';
+        // Rôle réel de la session : un visiteur n'obtient aucune permission.
+        // Les pages de gestion sont fermées par AuthMiddleware ; cette table
+        // ne fait que masquer ce que le rôle n'a pas le droit de faire.
+        $roleKey = $this->currentUser->roleKey() ?? 'visiteur';
 
         $data['title'] = $title;
-        $data['role'] = $this->currentUser->roleLabel() ?? 'Gestionnaire';
+        $data['role'] = $this->currentUser->roleLabel() ?? 'Client';
         $data['permissions'] = $this->permissions($roleKey);
+        $data['account'] = $this->accountBadge();
+        $data['csrf_token'] = $data['csrf_token'] ?? $this->csrfToken();
 
         $this->app->render($template, $data);
     }
 
-    private function renderAuth(string $template, string $title): void
+    /**
+     * Identité affichée dans la barre du haut : personnel, client ou visiteur.
+     *
+     * @return array{name:string,kind:string,initials:string}
+     */
+    private function accountBadge(): array
     {
-        $this->app->render($template, [
-            'title' => $title,
-        ]);
+        $name = $this->currentUser->username();
+        $kind = 'staff';
+
+        if ($name === null) {
+            $customer = $this->session === null ? null : $this->session->get('customer_username');
+            $name = is_string($customer) && $customer !== '' ? $customer : null;
+            $kind = $name === null ? 'guest' : 'customer';
+        }
+
+        $name = $name ?? 'Visiteur';
+        $initials = [];
+
+        // Première lettre de chaque mot, sans mbstring : on isole le caractère
+        // UTF-8 complet puis strtoupper, qui ne touche que les octets ASCII.
+        foreach (preg_split('/\s+/', $name) ?: [] as $part) {
+            if ($part !== '' && preg_match('/^./u', $part, $matches) === 1) {
+                $initials[] = strtoupper($matches[0]);
+            }
+
+            if (count($initials) === 2) {
+                break;
+            }
+        }
+
+        return [
+            'name' => $name,
+            'kind' => $kind,
+            'initials' => $initials === [] ? 'V' : implode('', $initials),
+        ];
     }
 
     /**
