@@ -461,6 +461,7 @@ class VanilaController
         $rows = $this->database()->fetchAll(
             'SELECT id, username, email, telephone, address, created_at
              FROM customers
+             WHERE deleted_at IS NULL
              ORDER BY created_at DESC'
         );
 
@@ -542,13 +543,17 @@ class VanilaController
 
         if ($error === null) {
             $existing = $this->database()->fetchRow(
-                'SELECT id FROM customers
+                'SELECT id, deleted_at FROM customers
                  WHERE telephone = ? OR username = ? OR (? <> \'\' AND email = ?)',
                 [$phone, $name, $email, $email]
             );
 
             if ($existing !== null) {
-                $error = 'Ce nom, ce téléphone ou cette adresse e-mail existe déjà.';
+                $existingData = $this->getRowData($existing);
+
+                $error = ($existingData['deleted_at'] ?? null) !== null
+                    ? 'Un client supprimé utilise déjà ce nom, ce téléphone ou cet e-mail. Restaurez-le depuis la corbeille.'
+                    : 'Ce nom, ce téléphone ou cette adresse e-mail existe déjà.';
             }
         }
 
@@ -610,7 +615,7 @@ class VanilaController
         $row = $this->database()->fetchRow(
             'SELECT id, username, telephone, email, address
              FROM customers
-             WHERE id = ?',
+             WHERE id = ? AND deleted_at IS NULL',
             [$id]
         );
 
@@ -775,7 +780,7 @@ class VanilaController
         $row = $this->database()->fetchRow(
             'SELECT id, username, telephone, email, address, created_at
              FROM customers
-             WHERE id = ?',
+             WHERE id = ? AND deleted_at IS NULL',
             [$id]
         );
 
@@ -851,7 +856,7 @@ class VanilaController
         }
 
         $client = $this->database()->fetchRow(
-            'SELECT id, username, telephone FROM customers WHERE id = ?',
+            'SELECT id, username, telephone FROM customers WHERE id = ? AND deleted_at IS NULL',
             [$id]
         );
 
@@ -860,28 +865,17 @@ class VanilaController
             return;
         }
 
-        $orders = $this->database()->fetchRow(
-            'SELECT id FROM orders WHERE customer_id = ? LIMIT 1',
-            [$id]
-        );
-
-        if ($orders !== null) {
-            $this->app->halt(
-                409,
-                'Ce client possède des commandes. Sa suppression est impossible.'
-            );
-            return;
-        }
-
         $clientData = $this->getRowData($client);
 
+        // Suppression logique : les commandes du client restent en base et la
+        // fiche peut être restaurée depuis la corbeille.
         $this->database()->runQuery(
-            'DELETE FROM customers WHERE id = ?',
+            'UPDATE customers SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?',
             [$id]
         );
 
         $this->audit(
-            AuditLogger::ACTION_HARD_DELETE,
+            AuditLogger::ACTION_SOFT_DELETE,
             'customers',
             $id,
             [
@@ -910,7 +904,7 @@ class VanilaController
         array $old = []
     ): array {
         $rows = $this->database()->fetchAll(
-            'SELECT id, name FROM categories ORDER BY name ASC'
+            'SELECT id, name FROM categories WHERE deleted_at IS NULL ORDER BY name ASC'
         );
 
         $categories = [];
@@ -1018,7 +1012,7 @@ if ($countRow !== null) {
     }
 
     $categoryRows = $this->database()->fetchAll(
-        'SELECT id, name FROM categories ORDER BY name ASC'
+        'SELECT id, name FROM categories WHERE deleted_at IS NULL ORDER BY name ASC'
     );
 
     $categories = [];
@@ -1187,7 +1181,7 @@ if ($countRow !== null) {
             $error = 'Disponibilité invalide.';
         } else {
             $category = $this->database()->fetchRow(
-                'SELECT id FROM categories WHERE id = ?',
+                'SELECT id FROM categories WHERE id = ? AND deleted_at IS NULL',
                 [$categoryId]
             );
 
@@ -1319,7 +1313,7 @@ if ($countRow !== null) {
             $error = 'Disponibilité invalide.';
         } else {
             $category = $this->database()->fetchRow(
-                'SELECT id FROM categories WHERE id = ?',
+                'SELECT id FROM categories WHERE id = ? AND deleted_at IS NULL',
                 [$categoryId]
             );
 
@@ -1486,6 +1480,28 @@ if ($countRow !== null) {
             return;
         }
 
+        $existing = $this->database()->fetchRow(
+            'SELECT id, deleted_at FROM categories WHERE name = ?',
+            [$name]
+        );
+
+        if ($existing !== null) {
+            $existingData = $this->getRowData($existing);
+
+            $this->render('categories/form', 'Ajouter une catégorie', [
+                'category' => null,
+                'formAction' => '/categories',
+                'error' => ($existingData['deleted_at'] ?? null) !== null
+                    ? 'Une catégorie supprimée porte déjà ce nom. Restaurez-la depuis la corbeille.'
+                    : 'Cette catégorie existe déjà.',
+                'old' => [
+                    'name' => $name,
+                    'description' => $description,
+                ],
+            ]);
+            return;
+        }
+
         try {
             $this->database()->runQuery(
                 'INSERT INTO categories (name, description) VALUES (?, ?)',
@@ -1511,7 +1527,7 @@ if ($countRow !== null) {
         $id = (int) $id;
 
         $category = $this->database()->fetchRow(
-            'SELECT id, name, description FROM categories WHERE id = ?',
+            'SELECT id, name, description FROM categories WHERE id = ? AND deleted_at IS NULL',
             [$id]
         );
 
@@ -1533,7 +1549,7 @@ if ($countRow !== null) {
         $id = (int) $id;
 
         $category = $this->database()->fetchRow(
-            'SELECT id, name, description FROM categories WHERE id = ?',
+            'SELECT id, name, description FROM categories WHERE id = ? AND deleted_at IS NULL',
             [$id]
         );
 
@@ -1597,7 +1613,7 @@ if ($countRow !== null) {
         }
 
         $category = $this->database()->fetchRow(
-            'SELECT id, name FROM categories WHERE id = ?',
+            'SELECT id, name FROM categories WHERE id = ? AND deleted_at IS NULL',
             [$id]
         );
 
@@ -1608,18 +1624,29 @@ if ($countRow !== null) {
 
         $categoryData = $this->getRowData($category);
 
+        // Suppression logique en cascade : les produits de la catégorie partent
+        // à la corbeille avec le même horodatage, ce qui permet de savoir
+        // lesquels restaurer avec elle (voir TrashController::restoreCategory).
+        $deletedAt = date('Y-m-d H:i:s');
+
         $this->database()->runQuery(
-            'DELETE FROM categories WHERE id = ?',
-            [$id]
+            'UPDATE products SET deleted_at = ? WHERE category_id = ? AND deleted_at IS NULL',
+            [$deletedAt, $id]
+        );
+
+        $this->database()->runQuery(
+            'UPDATE categories SET deleted_at = ? WHERE id = ?',
+            [$deletedAt, $id]
         );
 
         $this->audit(
-            AuditLogger::ACTION_HARD_DELETE,
+            AuditLogger::ACTION_SOFT_DELETE,
             'categories',
             $id,
             [
                 'entite' => 'categorie',
                 'nom' => (string) ($categoryData['name'] ?? ''),
+                'produits_lies' => 'envoyés à la corbeille avec la catégorie',
             ]
         );
 
@@ -1862,6 +1889,7 @@ public function orderForm(): void
     $clientRows = $this->database()->fetchAll(
         'SELECT id, username, telephone
          FROM customers
+         WHERE deleted_at IS NULL
          ORDER BY username ASC'
     );
 
@@ -1957,7 +1985,7 @@ public function createOrder(): void
         $db->beginTransaction();
 
         $client = $db->fetchRow(
-            'SELECT id FROM customers WHERE id = ?',
+            'SELECT id FROM customers WHERE id = ? AND deleted_at IS NULL',
             [$clientId]
         );
 

@@ -125,7 +125,8 @@ class VanilaControllerTest extends TestCase
         $db->exec('CREATE TABLE customers (
             id INTEGER PRIMARY KEY,
             username TEXT,
-            telephone TEXT
+            telephone TEXT,
+            deleted_at TEXT DEFAULT NULL
         )');
 
         $db->exec('CREATE TABLE products (

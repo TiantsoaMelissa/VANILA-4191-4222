@@ -1,0 +1,139 @@
+{% extends 'layout.twig' %}
+
+{% block body %}
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Gestion commerciale</p>
+        <h1>Corbeille</h1>
+        <p>Les éléments supprimés restent ici. Rien n'est effacé définitivement.</p>
+    </div>
+</div>
+
+{% if total == 0 %}
+    <section class="card">
+        <div class="card-body">
+            <div class="empty-state">
+                <strong>La corbeille est vide</strong>
+                <span>Les produits, clients et catégories supprimés apparaîtront ici.</span>
+            </div>
+        </div>
+    </section>
+{% endif %}
+
+{% if products %}
+<section class="card">
+    <header class="card-header"><h2>Produits supprimés</h2></header>
+    <div class="card-body">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nom</th>
+                        <th>Catégorie</th>
+                        <th>Supprimé le</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for product in products %}
+                        <tr>
+                            <td><strong>{{ product.name }}</strong></td>
+                            <td>
+                                {{ product.category }}
+                                {% if product.category_trashed %}
+                                    <span class="badge badge-warning">catégorie supprimée</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ product.deleted_at }}</td>
+                            <td>
+                                <form method="post" action="{{ base_url }}corbeille/products/{{ product.id }}/restore">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button class="btn btn-text btn-sm" type="submit">Restaurer</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if products|filter(p => p.category_trashed)|length %}
+            <p class="form-hint">
+                Restaurer un produit dont la catégorie est supprimée restaure aussi cette catégorie.
+            </p>
+        {% endif %}
+    </div>
+</section>
+{% endif %}
+
+{% if clients %}
+<section class="card">
+    <header class="card-header"><h2>Clients supprimés</h2></header>
+    <div class="card-body">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nom</th>
+                        <th>Téléphone</th>
+                        <th>Commandes</th>
+                        <th>Supprimé le</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for client in clients %}
+                        <tr>
+                            <td><strong>{{ client.name }}</strong></td>
+                            <td>{{ client.phone }}</td>
+                            <td>{{ client.orders }}</td>
+                            <td>{{ client.deleted_at }}</td>
+                            <td>
+                                <form method="post" action="{{ base_url }}corbeille/clients/{{ client.id }}/restore">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button class="btn btn-text btn-sm" type="submit">Restaurer</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+{% endif %}
+
+{% if categories %}
+<section class="card">
+    <header class="card-header"><h2>Catégories supprimées</h2></header>
+    <div class="card-body">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nom</th>
+                        <th>Produits à restaurer avec elle</th>
+                        <th>Supprimée le</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for category in categories %}
+                        <tr>
+                            <td><strong>{{ category.name }}</strong></td>
+                            <td>{{ category.products }}</td>
+                            <td>{{ category.deleted_at }}</td>
+                            <td>
+                                <form method="post" action="{{ base_url }}corbeille/categories/{{ category.id }}/restore">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button class="btn btn-text btn-sm" type="submit">Restaurer</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

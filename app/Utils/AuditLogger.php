@@ -27,6 +27,7 @@ class AuditLogger
     public const ACTION_SOFT_DELETE = 'SOFT_DELETE';
     public const ACTION_HARD_DELETE = 'HARD_DELETE';
     public const ACTION_ORDER_STATUS_CHANGED = 'ORDER_STATUS_CHANGED';
+    public const ACTION_RESTORE = 'RESTORE';
 
     /** Clés jamais enregistrées, quelle que soit la casse. */
     private const FORBIDDEN_DETAIL_KEYS = [
@@ -61,6 +62,7 @@ class AuditLogger
         self::ACTION_SOFT_DELETE,
         self::ACTION_HARD_DELETE,
         self::ACTION_ORDER_STATUS_CHANGED,
+        self::ACTION_RESTORE,
     ];
 
     /** @var SimplePdo */
@@ -84,6 +86,7 @@ class AuditLogger
             self::ACTION_SOFT_DELETE => 'Suppression logique',
             self::ACTION_HARD_DELETE => 'Suppression définitive',
             self::ACTION_ORDER_STATUS_CHANGED => 'Changement de statut de commande',
+            self::ACTION_RESTORE => 'Restauration depuis la corbeille',
         ];
     }
 

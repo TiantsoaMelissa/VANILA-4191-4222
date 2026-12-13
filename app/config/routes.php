@@ -15,6 +15,7 @@
 use App\Controller\AuditLogController;
 use App\Controller\HomeController;
 use App\Controller\PostController;
+use App\Controller\TrashController;
 use App\Controller\VanilaController;
 use App\Controller\CustomerAuthController;
 use App\Middleware\AdminMiddleware;
@@ -116,6 +117,12 @@ $router->group('', function (Router $router) use ($config) {
         $router->post('/orders', [VanilaController::class, 'createOrder']);
         $router->post('/orders/cancel', [VanilaController::class, 'cancelOrder']);
         $router->post('/orders/@id:[0-9]+/status', [VanilaController::class, 'updateOrderStatus']);
+
+        // Corbeille : éléments supprimés et restauration
+        $router->get('/corbeille', [TrashController::class, 'index']);
+        $router->post('/corbeille/products/@id:[0-9]+/restore', [TrashController::class, 'restoreProduct']);
+        $router->post('/corbeille/clients/@id:[0-9]+/restore', [TrashController::class, 'restoreClient']);
+        $router->post('/corbeille/categories/@id:[0-9]+/restore', [TrashController::class, 'restoreCategory']);
 
         // Tableau de bord et profil
         $router->get('/dashboard', [VanilaController::class, 'dashboard']);

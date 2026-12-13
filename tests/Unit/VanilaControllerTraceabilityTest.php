@@ -370,7 +370,7 @@ class VanilaControllerTraceabilityTest extends TestCase
         );
     }
 
-    public function testHardDeletingAClientIsJournaled(): void
+    public function testSoftDeletingAClientIsJournaled(): void
     {
         $this->signIn();
         $this->rows['FROM customers'] = new Collection([
@@ -391,12 +391,12 @@ class VanilaControllerTraceabilityTest extends TestCase
         $journal = $this->writesMatching('INSERT INTO audit_logs');
 
         $this->assertCount(1, $journal);
-        $this->assertSame(AuditLogger::ACTION_HARD_DELETE, $journal[0]['params'][0]);
+        $this->assertSame(AuditLogger::ACTION_SOFT_DELETE, $journal[0]['params'][0]);
         $this->assertSame('customers', $journal[0]['params'][4]);
         $this->assertSame(4, $journal[0]['params'][5]);
     }
 
-    public function testHardDeletingACategoryIsJournaledAndNeedsACsrfToken(): void
+    public function testSoftDeletingACategoryIsJournaledAndNeedsACsrfToken(): void
     {
         $this->signIn();
         $this->rows['FROM categories'] = new Collection(['id' => 2, 'name' => 'Gâteaux']);
@@ -413,7 +413,7 @@ class VanilaControllerTraceabilityTest extends TestCase
         $journal = $this->writesMatching('INSERT INTO audit_logs');
 
         $this->assertCount(1, $journal);
-        $this->assertSame(AuditLogger::ACTION_HARD_DELETE, $journal[0]['params'][0]);
+        $this->assertSame(AuditLogger::ACTION_SOFT_DELETE, $journal[0]['params'][0]);
         $this->assertSame('categories', $journal[0]['params'][4]);
 
         // Sans jeton, aucune suppression
