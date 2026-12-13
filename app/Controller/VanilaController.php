@@ -1465,6 +1465,11 @@ if ($countRow !== null) {
     {
         $data = $this->app->request()->data->getData();
 
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
         $name = trim((string) ($data['name'] ?? ''));
         $description = trim((string) ($data['description'] ?? ''));
 
@@ -1538,6 +1543,11 @@ if ($countRow !== null) {
         }
 
         $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
 
         $name = trim((string) ($data['name'] ?? ''));
         $description = trim((string) ($data['description'] ?? ''));
