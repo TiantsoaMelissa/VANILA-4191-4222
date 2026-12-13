@@ -64,12 +64,10 @@
                             {% if entry.details is empty %}
                                 —
                             {% else %}
-                                <dl class="detail-grid">
+                                <dl class="journal-details">
                                     {% for key, value in entry.details %}
-                                        <div class="detail-item">
-                                            <dt>{{ key }}</dt>
-                                            <dd>{{ value }}</dd>
-                                        </div>
+                                        <dt>{{ key|replace({'_': ' '}) }}</dt>
+                                        <dd>{{ value }}</dd>
                                     {% endfor %}
                                 </dl>
                             {% endif %}

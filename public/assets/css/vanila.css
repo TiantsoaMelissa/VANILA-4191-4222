@@ -1,3 +1,43 @@
+/* =========================================================================
+   Typographie — deux voix
+   - Fredoka (bold)            : interface, titres de section, boutons, tableaux
+   - Playfair Display (italic) : titres de page, surtitres, chiffres clés
+   Polices auto-hébergées sous public/assets/fonts/ : la CSP n'autorise que
+   'self', un lien Google Fonts serait bloqué (voir SECURITY.md).
+   ========================================================================= */
+@font-face {
+    font-family: 'Fredoka';
+    font-style: normal;
+    font-weight: 300 700;
+    font-display: swap;
+    src: url('../fonts/fredoka-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: 'Fredoka';
+    font-style: normal;
+    font-weight: 300 700;
+    font-display: swap;
+    src: url('../fonts/fredoka-latin-ext.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+    font-family: 'Playfair Display';
+    font-style: italic;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url('../fonts/playfair-italic-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: 'Playfair Display';
+    font-style: italic;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url('../fonts/playfair-italic-latin-ext.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 :root {
     --cream: #F4E8D8;
     --cream-light: #FFF9F2;
@@ -17,6 +57,8 @@
     --info-bg: #E7EEF2;
     --border: #DFCDB7;
     --text-muted: #806D61;
+    --font-ui: 'Fredoka', 'Trebuchet MS', system-ui, sans-serif;
+    --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
     --radius-sm: 8px;
     --radius: 14px;
     --radius-lg: 22px;
@@ -34,12 +76,34 @@ html { scroll-behavior: smooth; }
 body {
     margin: 0;
     min-height: 100vh;
-    font-family: Georgia, "Times New Roman", serif;
+    font-family: var(--font-ui);
+    font-weight: 500;
+    -webkit-font-smoothing: antialiased;
     color: var(--chocolate);
     background: var(--cream);
 }
-body, button, input, select, textarea { font-family: Georgia, "Times New Roman", serif; }
+body, button, input, select, textarea { font-family: var(--font-ui); }
 button, input, select, textarea { font-size: 1rem; }
+
+/* Voix d'interface — Fredoka en bold pour tout ce qui structure la page */
+h1, h2, h3, h4, th, .btn, .badge, .field label, .avatar,
+.empty-state strong, .detail-item dd, .pagination a, .user-menu strong {
+    font-family: var(--font-ui);
+    font-weight: 700;
+    letter-spacing: 0;
+}
+h2, h3, h4 { font-weight: 600; }
+.sidebar-nav a, .sidebar-footer a, .toast, .demo-banner strong { font-weight: 600; }
+
+/* Voix éditoriale — Playfair Display en italique pour les titres de page,
+   les surtitres et les chiffres que l'œil doit accrocher */
+h1, .eyebrow, .brand, .stat-card strong, .order-total strong,
+.product-card h2, .profile-avatar, .error-page h1 {
+    font-family: var(--font-display);
+    font-style: italic;
+}
+h1 { font-weight: 600; letter-spacing: -0.01em; }
+.eyebrow { font-weight: 500; }
 a { color: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid rgba(184, 121, 80, 0.45); outline-offset: 2px; }
@@ -126,6 +190,12 @@ tbody tr:hover { background: #FFFDFC; }
 .badge-danger { background: var(--danger-bg); color: var(--danger); }
 .badge-info { background: var(--info-bg); color: var(--info); }
 .badge-neutral { background: var(--cream); color: var(--brown-soft); }
+/* Journal : paires clé/valeur empilées, lisibles dans une cellule étroite */
+.journal-details { display: grid; gap: 2px; margin: 0; min-width: 190px; }
+.journal-details dt { color: var(--text-muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+.journal-details dd { margin: 0 0 6px; font-family: var(--font-ui); font-weight: 600; overflow-wrap: anywhere; }
+.journal-details dd:last-child { margin-bottom: 0; }
+
 .empty-state { padding: 48px 20px; text-align: center; color: var(--text-muted); }
 .empty-state strong { display: block; color: var(--chocolate); margin-bottom: 6px; }
 
