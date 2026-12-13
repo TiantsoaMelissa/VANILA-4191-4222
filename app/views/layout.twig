@@ -29,6 +29,9 @@
                 {% if permissions.manage_users %}
                     <a href="{{ base_url }}users"><span aria-hidden="true">◎</span> Utilisateurs</a>
                 {% endif %}
+                {% if permissions.view_audit_log %}
+                    <a href="{{ base_url }}admin/journal"><span aria-hidden="true">☰</span> Journal</a>
+                {% endif %}
             </nav>
             <div class="sidebar-footer">
                 <a href="{{ base_url }}profile">Mon profil</a>

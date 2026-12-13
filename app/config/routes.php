@@ -7,10 +7,12 @@
  * @var \App\Utils\Config $config
  */
 
+use App\Controller\AuditLogController;
 use App\Controller\HomeController;
 use App\Controller\PostController;
 use App\Controller\VanilaController;
 use App\Controller\CustomerAuthController;
+use App\Middleware\AdminMiddleware;
 use App\Middleware\SecurityHeadersMiddleware;
 use App\Utils\DatabaseFactory;
 use flight\net\Router;
@@ -77,6 +79,13 @@ $router->group('', function (Router $router) use ($config) {
     // Utilisateurs
     $router->get('/users', [VanilaController::class, 'users']);
     $router->get('/users/new', [VanilaController::class, 'userForm']);
+    // Administration — réservée aux administrateurs (AdminMiddleware).
+    // Le journal vit en base : sans base de données, la page n'existe pas.
+    if (DatabaseFactory::isEnabled($config)) {
+        $router->group('/admin', function (Router $router) {
+            $router->get('/journal', [AuditLogController::class, 'index']);
+        }, [AdminMiddleware::class]);
+    }
 
     // Erreurs
     $router->get('/403', [VanilaController::class, 'forbidden']);
