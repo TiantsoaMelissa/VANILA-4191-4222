@@ -82,6 +82,23 @@ When adding pages with third-party scripts, styles, or iframes, **update CSP del
 
 ---
 
+## Audit log (sensitive actions)
+
+`audit_logs` records failed logins, soft and hard deletions, role changes, and order
+status changes. `App\Utils\AuditLogger` is the only writer.
+
+- **Never log credentials.** The logger strips any detail key containing `password`,
+  `token`, `secret`, `api_key`, `authorization`, `session_id`… at every nesting level.
+  Add new secret-ish key names to `FORBIDDEN_DETAIL_KEYS` rather than filtering at
+  call sites.
+- Store identifiers and reasons (who, what, why), not request bodies.
+- The actor comes from `App\Utils\CurrentUser` (session), never from client input.
+- `/admin/journal` is gated by `App\Middleware\AdminMiddleware`: administrators only,
+  with **no permissive fallback** when no staff session exists.
+- Entries are append-only in practice — do not add update/delete endpoints for them.
+
+---
+
 ## Dependencies and debug mode
 
 - Keep Composer dependencies updated; review advisories for `flightphp/*`, Twig, Tracy, etc.
