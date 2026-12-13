@@ -5,7 +5,7 @@
 <div class="page-header">
     <div>
         <p class="eyebrow">Vue d’ensemble</p>
-        <h1>Bonjour, Hery</h1>
+        <h1>Bonjour, {{ account.name|default('bienvenue') }}</h1>
         <p>Voici l’activité récente de VANILA.</p>
     </div>
 
@@ -24,11 +24,83 @@
     {% endfor %}
 </section>
 
+{% if alerts %}
+<section class="alerts-grid" aria-label="Alertes">
+    <article class="card">
+        <header class="card-header">
+            <h2>Stock bas</h2>
+            {% if alerts.low_stock_count %}
+                <span class="badge badge-warning">{{ alerts.low_stock_count }}</span>
+            {% endif %}
+        </header>
+        <div class="card-body">
+            {% if alerts.low_stock %}
+                <ul class="activity-list">
+                    {% for product in alerts.low_stock %}
+                        <li>
+                            <span>
+                                <a href="{{ base_url }}products/{{ product.id }}">{{ product.name }}</a>
+                                {% if product.category %}<small> · {{ product.category }}</small>{% endif %}
+                            </span>
+                            {% if product.out_of_stock %}
+                                <strong class="text-danger">en rupture</strong>
+                            {% else %}
+                                <strong>{{ product.quantity }} restant(s)</strong>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+                <p class="form-hint">
+                    Seuil d’alerte : {{ alerts.low_stock_threshold }} unité(s) ou moins.
+                </p>
+            {% else %}
+                <div class="empty-state">
+                    <strong>Aucun produit en stock bas</strong>
+                    <span>Seuil : {{ alerts.low_stock_threshold }} unité(s) ou moins.</span>
+                </div>
+            {% endif %}
+        </div>
+    </article>
+
+    <article class="card">
+        <header class="card-header">
+            <h2>Commandes en retard</h2>
+            {% if alerts.late_order_count %}
+                <span class="badge badge-danger">{{ alerts.late_order_count }}</span>
+            {% endif %}
+        </header>
+        <div class="card-body">
+            {% if alerts.late_orders %}
+                <ul class="activity-list">
+                    {% for order in alerts.late_orders %}
+                        <li>
+                            <span>
+                                <a href="{{ base_url }}orders/{{ order.id }}">Commande n° {{ order.id }}</a>
+                                <small> · {{ order.client }} — {{ order.status }}</small>
+                            </span>
+                            <strong class="text-danger">{{ order.hours_late }} h de retard</strong>
+                        </li>
+                    {% endfor %}
+                </ul>
+                <p class="form-hint">
+                    Tolérance : {{ alerts.late_order_grace_hours }} h après la date de réception.
+                </p>
+            {% else %}
+                <div class="empty-state">
+                    <strong>Aucune commande en retard</strong>
+                    <span>Tolérance : {{ alerts.late_order_grace_hours }} h après la réception prévue.</span>
+                </div>
+            {% endif %}
+        </div>
+    </article>
+</section>
+{% endif %}
+
 <section class="grid-main">
     <article class="card">
         <header class="card-header">
             <h2>Commandes enregistrées</h2>
-            <span class="badge badge-neutral">Démonstration</span>
+            <span class="badge badge-neutral">7 derniers jours</span>
         </header>
 
         <div class="chart">
@@ -37,7 +109,7 @@
                 viewBox="0 0 {{ chart.width }} {{ chart.height }}"
                 preserveAspectRatio="none"
                 role="img"
-                aria-label="Évolution fictive du nombre de commandes sur sept jours"
+                aria-label="Nombre de commandes enregistrées sur les sept derniers jours"
             >
                 <defs>
                     <linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
@@ -71,9 +143,17 @@
 
         <div class="card-body">
             <ul class="activity-list">
-                <li><span>Commande VNL-0046</span><strong>Prête</strong></li>
-                <li><span>Client ajouté</span><strong>02/12</strong></li>
-                <li><span>Produit disponible</span><strong>Gâteau</strong></li>
+                {% for order in recentOrders|default([]) %}
+                    <li>
+                        <span>
+                            <a href="{{ base_url }}orders/{{ order.id }}">Commande n° {{ order.id }}</a>
+                            {% if order.client %}<small> · {{ order.client }}</small>{% endif %}
+                        </span>
+                        <strong>{{ order.status }}</strong>
+                    </li>
+                {% else %}
+                    <li><span>Aucune commande enregistrée</span><strong>—</strong></li>
+                {% endfor %}
             </ul>
         </div>
     </article>

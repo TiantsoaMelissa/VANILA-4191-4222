@@ -256,6 +256,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .field-success { margin-bottom: 16px; padding: 12px 16px; border-radius: var(--radius-sm); color: var(--success); background: var(--success-bg); box-shadow: var(--nm-raised-sm); }
 .alert { margin-bottom: 20px; padding: 14px 18px; border-radius: var(--radius-sm); box-shadow: var(--nm-raised-sm); }
 .alert-danger { color: var(--danger); background: var(--danger-bg); }
+.alert-success { color: var(--success); background: var(--success-bg); }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding: 24px; }
 .form-grid .full { grid-column: 1/-1; }
 .form-actions { display: flex; justify-content: flex-end; gap: 12px; padding-top: 18px; }
@@ -327,6 +328,12 @@ tbody tr:last-child td { border-bottom: 0; }
 .portal h2 { margin: 0; font-size: 1.15rem; }
 .portal p { margin: 0; color: var(--text-muted); font-size: .92rem; }
 .portal small { color: var(--text-muted); font-size: .82rem; }
+
+/* ---- Alertes du tableau de bord ---------------------------------------- */
+.alerts-grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-bottom: 22px; }
+.alerts-grid .activity-list small { color: var(--text-muted); }
+.text-danger { color: var(--danger); }
+.form-hint { margin: 12px 0 0; color: var(--text-muted); font-size: .85rem; }
 
 /* ---- Graphique --------------------------------------------------------- */
 .chart { padding: 26px 24px 18px; }

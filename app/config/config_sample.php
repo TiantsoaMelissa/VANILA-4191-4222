@@ -32,6 +32,17 @@ return [
         'file_path' => __DIR__ . '/../../database.sqlite',
         'charset' => 'utf8mb4',
     ],
+    // Seuils des alertes du tableau de bord (voir App\Utils\DashboardAlerts)
+    'alerts' => [
+        // Stock bas : quantité restante à partir de laquelle on alerte
+        'low_stock_threshold' => 5,
+        // En rupture : quantité à partir de laquelle le produit est signalé vide
+        'out_of_stock_threshold' => 0,
+        // Retard : heures de tolérance après la date de réception prévue
+        'late_order_grace_hours' => 2,
+        // Nombre de lignes affichées par alerte
+        'max_rows' => 5,
+    ],
     'session' => [
         'prefix' => 'flight_sess_',
         // null = system temp /flight_sessions (see flightphp/session docs)

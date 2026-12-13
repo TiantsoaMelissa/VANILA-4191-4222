@@ -12,6 +12,7 @@
 use App\Utils\AuditLogger;
 use App\Utils\Config;
 use App\Utils\CurrentUser;
+use App\Utils\DashboardAlerts;
 use App\Utils\DatabaseFactory;
 use Dice\Dice;
 use flight\database\SimplePdo;
@@ -128,6 +129,8 @@ if ($db instanceof SimplePdo) {
     $substitutions[SimplePdo::class] = $db;
     // Journal des actions sensibles — indisponible sans base de données
     $substitutions[AuditLogger::class] = new AuditLogger($db);
+    // Alertes du tableau de bord (stock bas, commandes en retard)
+    $substitutions[DashboardAlerts::class] = new DashboardAlerts($db, $config);
 }
 
 $container = $container->addRule('*', [
@@ -142,6 +145,7 @@ $container = $container->addRule(CurrentUser::class, ['shared' => true]);
 if ($db instanceof SimplePdo) {
     $container = $container->addRule(SimplePdo::class, ['shared' => true]);
     $container = $container->addRule(AuditLogger::class, ['shared' => true]);
+    $container = $container->addRule(DashboardAlerts::class, ['shared' => true]);
 }
 
 $app->registerContainerHandler(function ($class, $params) use ($container) {

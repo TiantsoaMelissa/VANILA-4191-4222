@@ -6,7 +6,9 @@ namespace App\Controller;
 
 use App\Model\Category;
 use App\Utils\AuditLogger;
+use App\Utils\Config;
 use App\Utils\CurrentUser;
+use App\Utils\DashboardAlerts;
 use App\Utils\OrderStatus;
 use App\Utils\Permissions;
 use App\Utils\SmoothChart;
@@ -35,18 +37,28 @@ class VanilaController
     /** @var AuditLogger|null */
     private $auditLogger;
 
+    /** @var Config|null */
+    private $config;
+
+    /** @var DashboardAlerts|null */
+    private $alerts;
+
     public function __construct(
         Engine $app,
         ?SimplePdo $db = null,
         ?Session $session = null,
         ?CurrentUser $currentUser = null,
-        ?AuditLogger $auditLogger = null
+        ?AuditLogger $auditLogger = null,
+        ?Config $config = null,
+        ?DashboardAlerts $alerts = null
     ) {
         $this->app = $app;
         $this->db = $db;
         $this->session = $session;
         $this->currentUser = $currentUser ?? new CurrentUser($session);
         $this->auditLogger = $auditLogger;
+        $this->config = $config;
+        $this->alerts = $alerts;
     }
 
     /*
@@ -434,21 +446,68 @@ class VanilaController
 
     public function dashboard(): void
     {
-        $series = [4, 6, 5, 8, 7, 10, 9];
-        $days = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+        // Sans base de données, le tableau de bord garde sa démonstration.
+        if ($this->db === null) {
+            $chart = SmoothChart::build([4, 6, 5, 8, 7, 10, 9]);
+            $chart['labels'] = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
-        $chart = SmoothChart::build($series);
-        $chart['labels'] = $days;
+            $this->render('dashboard', 'Tableau de bord', [
+                'stats' => [
+                    ['label' => 'Clients', 'value' => '128', 'icon' => 'users'],
+                    ['label' => 'Commandes', 'value' => '46', 'icon' => 'bag'],
+                    ['label' => 'En attente', 'value' => '8', 'icon' => 'clock'],
+                    ['label' => 'Chiffre d\'affaires', 'value' => '3 840 000 Ar', 'icon' => 'money'],
+                ],
+                'chart' => $chart,
+                'alerts' => null,
+                'recentOrders' => [],
+                'demoData' => true,
+            ]);
+            return;
+        }
+
+        $alerts = $this->alerts ?? new DashboardAlerts($this->database(), $this->config);
+
+        $totals = $alerts->totals();
+        $weekly = $alerts->weeklyOrders();
+
+        $chart = SmoothChart::build($weekly['values']);
+        $chart['labels'] = $weekly['labels'];
 
         $this->render('dashboard', 'Tableau de bord', [
             'stats' => [
-                ['label' => 'Clients', 'value' => '128', 'icon' => 'users'],
-                ['label' => 'Commandes', 'value' => '46', 'icon' => 'bag'],
-                ['label' => 'En attente', 'value' => '8', 'icon' => 'clock'],
-                ['label' => 'Chiffre d\'affaires', 'value' => '3 840 000 Ar', 'icon' => 'money'],
+                [
+                    'label' => 'Clients',
+                    'value' => number_format((float) $totals['clients'], 0, ',', ' '),
+                    'icon' => 'users',
+                ],
+                [
+                    'label' => 'Commandes',
+                    'value' => number_format((float) $totals['orders'], 0, ',', ' '),
+                    'icon' => 'bag',
+                ],
+                [
+                    'label' => 'En attente',
+                    'value' => number_format((float) $totals['pending'], 0, ',', ' '),
+                    'icon' => 'clock',
+                ],
+                [
+                    'label' => 'Chiffre d\'affaires',
+                    'value' => number_format((float) $totals['revenue'], 0, ',', ' ') . ' Ar',
+                    'icon' => 'money',
+                ],
             ],
             'chart' => $chart,
-            'demoData' => true,
+            'alerts' => [
+                'low_stock' => $alerts->lowStockProducts(),
+                'low_stock_count' => $alerts->lowStockCount(),
+                'low_stock_threshold' => $alerts->lowStockThreshold(),
+                'late_orders' => $alerts->lateOrders(),
+                'late_order_count' => $alerts->lateOrderCount(),
+                'late_order_grace_hours' => $alerts->lateOrderGraceHours(),
+            ],
+            'recentOrders' => $alerts->recentOrders(),
+            'demoData' => false,
         ]);
     }
 
