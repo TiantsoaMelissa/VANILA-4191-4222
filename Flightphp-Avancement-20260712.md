@@ -39,7 +39,7 @@
 
 - [x] Contexte et nom du projet choisis
 - [ ] Dépôt Git partagé créé, les deux membres y ont accès
-- [ ] `.gitignore` en place (au minimum `vendor/`)
+- [x] `.gitignore` en place (au minimum `vendor/`)
 - [x] Règles de travail écrites (branches, messages de commit)
 
 **Répartition du travail pour cette étape :** TiantsoaMelissa prépare l'environnement, le backend et la base SQLite. alintsoa05 prépare les maquettes et l'interface. Les deux membres participent aux tests et à la documentation.
