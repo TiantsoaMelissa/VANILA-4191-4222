@@ -54,6 +54,7 @@ $router->group('', function (Router $router) use ($config) {
     $router->post('/products/@id:[0-9]+', [VanilaController::class, 'updateProduct']);
     $router->post('/products/@id:[0-9]+/delete', [VanilaController::class, 'deleteProduct']);
 
+    $router->get('/products/@id:[0-9]+/photo', [VanilaController::class, 'productPhoto']);
     $router->get('/products/@id:[0-9]+', [VanilaController::class, 'productDetail']);
 
     // Catégories

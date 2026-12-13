@@ -1000,7 +1000,7 @@ if ($countRow !== null) {
             'category' => $data['category'] ?? '',
             'price' => number_format((float) ($data['price'] ?? 0), 0, ',', ' ') . ' Ar',
             'available' => (bool) ($data['available'] ?? false),
-            'photo' => !empty($data['photo']) ? '/products/' . (int) ($data['id'] ?? 0) . '/photo' : null,
+            'photo' => !empty($data['photo']),
         ];
     }
 
@@ -1104,7 +1104,7 @@ if ($countRow !== null) {
             'price' => number_format((float) ($data['price'] ?? 0), 0, ',', ' ') . ' Ar',
             'quantity' => $data['quantity'] ?? 0,
             'available' => (bool) ($data['available'] ?? false),
-            'photo' => !empty($data['photo']) ? '/products/' . $id . '/photo' : null,
+            'photo' => !empty($data['photo']),
         ];
 
         $this->render('products/show', 'Détail du produit', [

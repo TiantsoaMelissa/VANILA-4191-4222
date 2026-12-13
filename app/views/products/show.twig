@@ -11,7 +11,15 @@
 
 <div class="grid-2">
     <section class="card">
-        <div class="product-image" style="height:320px">◇</div>
+        {% if product.photo %}
+            <img
+                class="product-image product-image-lg"
+                src="{{ base_url }}products/{{ product.id }}/photo"
+                alt="Photo de {{ product.name }}"
+            >
+        {% else %}
+            <div class="product-image product-image-lg is-empty" aria-hidden="true">◇</div>
+        {% endif %}
     </section>
 
     <section class="card">
