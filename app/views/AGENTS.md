@@ -24,8 +24,9 @@ HTML (and fragments) only. **Twig** under `app/views/`. No PHP view files for ne
 7. **CSP:** if you add inline `<script>` or `<style>`, attach `nonce="{{ csp_nonce }}"` and keep `SecurityHeadersMiddleware` in mind.
 8. **Typographie :** deux voix seulement, definies dans `public/assets/css/vanila.css`.
    `--font-ui` = **Fredoka en bold** (interface : titres de section, boutons, libelles,
-   en-tetes de tableau, badges) et `--font-display` = **Playfair Display en italique**
-   (titres de page `h1`, surtitres `.eyebrow`, chiffres cles, noms de produits).
+   en-tetes de tableau, badges, et **tous les chiffres** : compteurs, montants, totaux)
+   et `--font-display` = **Playfair Display en italique** (titres de page `h1`,
+   surtitres `.eyebrow`, noms de produits, signature VANILA).
    Les fichiers `.woff2` sont auto-heberges sous `public/assets/fonts/` : la CSP
    n'autorise que `'self'`, un `<link>` Google Fonts serait bloque. N'ajoute pas
    une troisieme police ni un CDN de polices.

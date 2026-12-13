@@ -85,20 +85,22 @@ body {
 body, button, input, select, textarea { font-family: var(--font-ui); }
 button, input, select, textarea { font-size: 1rem; }
 
-/* Voix d'interface — Fredoka en bold pour tout ce qui structure la page */
+/* Voix d'interface — Fredoka en bold pour tout ce qui structure la page,
+   chiffres compris : les montants et compteurs restent en Fredoka */
 h1, h2, h3, h4, th, .btn, .badge, .field label, .avatar,
-.empty-state strong, .detail-item dd, .pagination a, .user-menu strong {
+.empty-state strong, .detail-item dd, .pagination a, .user-menu strong,
+.stat-card strong, .order-total, .order-total strong {
     font-family: var(--font-ui);
     font-weight: 700;
+    font-style: normal;
     letter-spacing: 0;
 }
 h2, h3, h4 { font-weight: 600; }
 .sidebar-nav a, .sidebar-footer a, .toast, .demo-banner strong { font-weight: 600; }
 
 /* Voix éditoriale — Playfair Display en italique pour les titres de page,
-   les surtitres et les chiffres que l'œil doit accrocher */
-h1, .eyebrow, .brand, .stat-card strong, .order-total strong,
-.product-card h2, .profile-avatar, .error-page h1 {
+   les surtitres et les noms qui portent la marque */
+h1, .eyebrow, .brand, .product-card h2, .profile-avatar, .error-page h1 {
     font-family: var(--font-display);
     font-style: italic;
 }
