@@ -9,6 +9,10 @@
     <a class="btn btn-secondary" href="{{ user_url }}products">Retour au catalogue</a>
 </div>
 
+{% if message %}
+    <p class="alert-success">{{ message }}</p>
+{% endif %}
+
 <section class="grid-2">
     <article class="card" style="overflow:hidden">
         {% if product.photo %}
@@ -35,7 +39,37 @@
             <p>{{ product.description|default('Pas encore de description pour cette création.') }}</p>
 
             {% if product.in_stock %}
-                <a class="btn btn-primary" href="{{ user_url }}commander">Commander</a>
+                <form
+                    class="order-add"
+                    method="post"
+                    action="{{ user_url }}panier/{{ product.id }}/ajouter"
+                    data-unit-price="{{ product.unit_price }}"
+                >
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="retour" value="produit">
+
+                    <label for="quantity">Quantité</label>
+                    <input
+                        id="quantity"
+                        name="quantity"
+                        type="number"
+                        min="1"
+                        max="{{ product.stock }}"
+                        value="1"
+                        data-quantity-input
+                    >
+
+                    <button class="btn btn-primary" type="submit">Commander</button>
+
+                    <p class="order-add-total">
+                        Total : <strong data-line-total>{{ product.price }}</strong>
+                    </p>
+
+                    <p class="form-hint">
+                        {{ product.stock }} disponible(s).
+                        {% if product.in_cart %}Déjà {{ product.in_cart }} dans votre commande.{% endif %}
+                    </p>
+                </form>
             {% else %}
                 <p class="form-hint">
                     Cette création revient bientôt : repassez voir le catalogue.

@@ -1,0 +1,170 @@
+{% extends 'user/layout.twig' %}
+
+{% block body %}
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Mon espace</p>
+        <h1>Ma commande</h1>
+        <p>Vérifiez vos créations, puis dites-nous quand et comment les recevoir.</p>
+    </div>
+    <a class="btn btn-secondary" href="{{ user_url }}products">Continuer mes achats</a>
+</div>
+
+{% if message %}
+    <p class="alert-success">{{ message }}</p>
+{% endif %}
+
+{% if error %}
+    <p class="text-danger">{{ error }}</p>
+{% endif %}
+
+{% if lines %}
+    <section class="card">
+        <div class="card-body">
+            <h2>Les créations</h2>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Création</th>
+                            <th>Prix unitaire</th>
+                            <th>Quantité</th>
+                            <th>Total</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for line in lines %}
+                            <tr>
+                                <td>
+                                    <strong>{{ line.name }}</strong>
+                                    {% if line.category %}
+                                        <div class="eyebrow">{{ line.category }}</div>
+                                    {% endif %}
+                                    {% if not line.available %}
+                                        <div class="text-danger">
+                                            Plus que {{ line.stock }} en stock : corrigez la quantité.
+                                        </div>
+                                    {% endif %}
+                                </td>
+                                <td>{{ line.price }}</td>
+                                <td>
+                                    <form method="post" action="{{ user_url }}panier/{{ line.id }}" class="inline-form">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                                        <label class="sr-only" for="ligne-{{ line.id }}">
+                                            Quantité de {{ line.name }}
+                                        </label>
+                                        <input
+                                            id="ligne-{{ line.id }}"
+                                            name="quantity"
+                                            type="number"
+                                            min="0"
+                                            max="{{ line.stock }}"
+                                            value="{{ line.quantity }}"
+                                        >
+
+                                        <button class="btn btn-secondary btn-sm" type="submit">Mettre à jour</button>
+                                    </form>
+                                </td>
+                                <td>{{ line.total }}</td>
+                                <td>
+                                    <form method="post" action="{{ user_url }}panier/{{ line.id }}">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="retirer" value="1">
+                                        <button class="btn btn-text btn-sm" type="submit">Retirer</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        <tr>
+                            <td colspan="3"><strong>Total</strong></td>
+                            <td><strong>{{ total }}</strong></td>
+                            <td>
+                                <form
+                                    method="post"
+                                    action="{{ user_url }}panier/vider"
+                                    onsubmit="return confirm('Vider votre commande ?');"
+                                >
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button class="btn btn-text btn-sm" type="submit">Tout vider</button>
+                                </form>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <form class="card" method="post" action="{{ user_url }}commandes">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <div class="card-body form-grid">
+            <h2 class="full">La réception</h2>
+
+            <div class="field">
+                <label for="reception-type">Mode de réception</label>
+                <select id="reception-type" name="reception_type">
+                    {% for value, label in receptionTypes %}
+                        <option value="{{ value }}" {{ input.reception_type == value ? 'selected' : '' }}>
+                            {{ label }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="field">
+                <label for="reception-date">Date souhaitée</label>
+                <input
+                    id="reception-date"
+                    name="reception_date"
+                    type="datetime-local"
+                    value="{{ input.reception_date }}"
+                    required
+                >
+            </div>
+
+            <div class="field">
+                <label for="delivery-address">Adresse de livraison</label>
+                <input id="delivery-address" name="delivery_address" value="{{ input.delivery_address }}">
+                <span class="form-hint">Obligatoire pour une livraison.</span>
+            </div>
+
+            <div class="field">
+                <label for="delivery-phone">Téléphone de livraison</label>
+                <input id="delivery-phone" name="delivery_phone" value="{{ input.delivery_phone }}">
+                <span class="form-hint">Obligatoire pour une livraison.</span>
+            </div>
+
+            <div class="field full">
+                <label for="delivery-instructions">Précisions</label>
+                <textarea id="delivery-instructions" name="delivery_instructions" rows="3">{{ input.delivery_instructions }}</textarea>
+            </div>
+
+            <div class="form-actions full">
+                {% if blocked %}
+                    <p class="text-danger">
+                        Corrigez les quantités signalées avant d'envoyer votre commande.
+                    </p>
+                {% else %}
+                    <a class="btn btn-secondary" href="{{ user_url }}products">Continuer mes achats</a>
+                    <button class="btn btn-primary" type="submit">Envoyer ma commande ({{ total }})</button>
+                {% endif %}
+            </div>
+        </div>
+    </form>
+{% else %}
+    <section class="card">
+        <div class="card-body">
+            <div class="empty-state">
+                <strong>Votre commande est vide</strong>
+                <span>Ajoutez une création depuis le catalogue pour commencer.</span>
+            </div>
+
+            <a class="btn btn-primary" href="{{ user_url }}products">Voir nos créations</a>
+        </div>
+    </section>
+{% endif %}
+{% endblock %}

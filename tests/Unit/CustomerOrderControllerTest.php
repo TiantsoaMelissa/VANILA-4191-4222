@@ -6,11 +6,13 @@ namespace Tests\Unit;
 
 use App\Controller\CustomerController;
 use App\Utils\AuditLogger;
+use App\Utils\Cart;
 use App\Utils\CurrentUser;
 use App\Utils\OrderStatus;
 use App\Utils\OrderWriter;
 use flight\database\SimplePdo;
 use flight\Engine;
+use flight\Session;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\FakeRequest;
 use Tests\Support\FakeSession;
@@ -130,17 +132,31 @@ class CustomerOrderControllerTest extends TestCase
         return $app;
     }
 
+    /**
+     * @param array<int,int> $cart identifiant de produit => quantité
+     */
     private function controller(
         Engine $app,
         SimplePdo $db,
-        int $customerId = self::CUSTOMER_ID
+        int $customerId = self::CUSTOMER_ID,
+        array $cart = [1 => 2]
     ): CustomerController {
         $session = FakeSession::withValues($this, [
             'customer_id' => $customerId,
             'customer_username' => 'Soa',
             'csrf_token' => 'jeton-de-test',
+            'cart' => $cart,
         ]);
 
+        return $this->controllerWith($app, $db, $session);
+    }
+
+    /** Variante qui partage la session du test, pour relire le panier après coup. */
+    private function controllerWith(
+        Engine $app,
+        SimplePdo $db,
+        Session $session
+    ): CustomerController {
         return new CustomerController(
             $app,
             $db,
@@ -161,11 +177,135 @@ class CustomerOrderControllerTest extends TestCase
             'csrf_token' => 'jeton-de-test',
             'reception_type' => 'RETRAIT',
             'reception_date' => '2026-12-20 10:00',
-            'quantities' => [1 => 2],
         ], $extra);
     }
 
-    public function testTheFormOffersOnlyWhatIsActuallyInStock(): void
+    public function testOrderingFromTheCatalogueAddsTheProductToTheCart(): void
+    {
+        $db = $this->schema();
+        $session = FakeSession::withValues($this, [
+            'customer_id' => self::CUSTOMER_ID,
+            'customer_username' => 'Soa',
+            'csrf_token' => 'jeton-de-test',
+            'cart' => [],
+        ]);
+
+        $app = $this->engine(['csrf_token' => 'jeton-de-test', 'quantity' => 2]);
+        $app->expects($this->once())
+            ->method('redirect')
+            ->with('/user/products?message=ajoute');
+
+        $this->controllerWith($app, $db, $session)->addToCart('1');
+
+        $this->assertSame([1 => 2], (new Cart($session))->items());
+        // Le panier ne réserve rien : le stock ne bouge qu'à l'envoi.
+        $this->assertSame(4, $this->value($db, 'SELECT quantity FROM products WHERE id = 1'));
+    }
+
+    public function testOrderingFromTheProductPageComesBackToTheProductPage(): void
+    {
+        $db = $this->schema();
+        $app = $this->engine([
+            'csrf_token' => 'jeton-de-test',
+            'quantity' => 1,
+            'retour' => 'produit',
+        ]);
+
+        $app->expects($this->once())
+            ->method('redirect')
+            ->with('/user/products/1?message=ajoute');
+
+        $this->controller($app, $db, self::CUSTOMER_ID, [])->addToCart('1');
+    }
+
+    public function testAddingMoreThanTheStockIsRefused(): void
+    {
+        $db = $this->schema();
+        $session = FakeSession::withValues($this, [
+            'customer_id' => self::CUSTOMER_ID,
+            'customer_username' => 'Soa',
+            'csrf_token' => 'jeton-de-test',
+            'cart' => [1 => 3],
+        ]);
+
+        // 3 déjà au panier, 4 en stock : 2 de plus, c'est trop.
+        $app = $this->engine(['csrf_token' => 'jeton-de-test', 'quantity' => 2]);
+        $app->expects($this->once())
+            ->method('redirect')
+            ->with('/user/products?message=stock');
+
+        $this->controllerWith($app, $db, $session)->addToCart('1');
+
+        $this->assertSame([1 => 3], (new Cart($session))->items());
+    }
+
+    public function testAddingAProductThatIsNotForSaleIsRefused(): void
+    {
+        $db = $this->schema();
+        $session = FakeSession::withValues($this, [
+            'customer_id' => self::CUSTOMER_ID,
+            'csrf_token' => 'jeton-de-test',
+            'cart' => [],
+        ]);
+
+        $app = $this->engine(['csrf_token' => 'jeton-de-test', 'quantity' => 1]);
+        $app->expects($this->once())
+            ->method('redirect')
+            ->with('/user/products?message=indisponible');
+
+        // Produit 3 : retiré de la vente.
+        $this->controllerWith($app, $db, $session)->addToCart('3');
+
+        $this->assertSame([], (new Cart($session))->items());
+    }
+
+    public function testAddingWithoutCsrfTokenIsRefused(): void
+    {
+        $db = $this->schema();
+        $app = $this->engine(['quantity' => 1]);
+
+        $app->expects($this->once())->method('halt')->with(403, $this->stringContains('sécurité'));
+        $app->expects($this->never())->method('redirect');
+
+        $this->controller($app, $db, self::CUSTOMER_ID, [])->addToCart('1');
+    }
+
+    public function testTheClientCorrectsAQuantityFromTheCart(): void
+    {
+        $db = $this->schema();
+        $session = FakeSession::withValues($this, [
+            'customer_id' => self::CUSTOMER_ID,
+            'csrf_token' => 'jeton-de-test',
+            'cart' => [1 => 2],
+        ]);
+
+        $app = $this->engine(['csrf_token' => 'jeton-de-test', 'quantity' => 4]);
+        $app->expects($this->once())->method('redirect')->with('/user/panier?message=modifie');
+
+        $this->controllerWith($app, $db, $session)->updateCartLine('1');
+
+        $this->assertSame([1 => 4], (new Cart($session))->items());
+    }
+
+    public function testRemovingALineEmptiesIt(): void
+    {
+        $db = $this->schema();
+        $session = FakeSession::withValues($this, [
+            'customer_id' => self::CUSTOMER_ID,
+            'csrf_token' => 'jeton-de-test',
+            'cart' => [1 => 2],
+        ]);
+
+        $app = $this->engine(['csrf_token' => 'jeton-de-test', 'retirer' => '1']);
+        $app->expects($this->once())->method('redirect')->with('/user/panier?message=retire');
+
+        $this->controllerWith($app, $db, $session)->updateCartLine('1');
+
+        $this->assertSame([], (new Cart($session))->items());
+    }
+
+    /** Un stock tombé depuis l'ajout bloque l'envoi au lieu de le laisser échouer. */
+    public function testACartLineAboveTheStockBlocksTheOrder(): void
     {
         $db = $this->schema();
         $app = $this->engine([], [], 'GET');
@@ -173,16 +313,54 @@ class CustomerOrderControllerTest extends TestCase
         $app->expects($this->once())
             ->method('render')
             ->with(
-                'user/order-form',
+                'user/cart',
                 $this->callback(static function (array $data): bool {
-                    $names = array_column($data['products'], 'name');
-
-                    // Éclair : plus de stock. « Retiré de la vente » : available = 0.
-                    return $names === ['Forêt noire'];
+                    return $data['blocked'] === true
+                        && $data['lines'][0]['available'] === false;
                 })
             );
 
-        $this->controller($app, $db)->orderForm();
+        $this->controller($app, $db, self::CUSTOMER_ID, [1 => 9])->cart();
+    }
+
+    public function testSendingTheCartEmptiesIt(): void
+    {
+        $db = $this->schema();
+        $session = FakeSession::withValues($this, [
+            'customer_id' => self::CUSTOMER_ID,
+            'customer_username' => 'Soa',
+            'csrf_token' => 'jeton-de-test',
+            'cart' => [1 => 2],
+        ]);
+
+        $app = $this->engine($this->orderPost());
+        $app->expects($this->once())->method('redirect');
+
+        $this->controllerWith($app, $db, $session)->createOrder();
+
+        $this->assertSame([], (new Cart($session))->items());
+        $this->assertSame(1, $this->value($db, 'SELECT COUNT(*) FROM orders'));
+    }
+
+    public function testTheCartShowsEachLineWithItsPriceAndTotal(): void
+    {
+        $db = $this->schema();
+        $app = $this->engine([], [], 'GET');
+
+        $app->expects($this->once())
+            ->method('render')
+            ->with(
+                'user/cart',
+                $this->callback(static function (array $data): bool {
+                    return count($data['lines']) === 1
+                        && $data['lines'][0]['name'] === 'Forêt noire'
+                        && $data['lines'][0]['quantity'] === 2
+                        && $data['totalRaw'] === 90000
+                        && $data['blocked'] === false;
+                })
+            );
+
+        $this->controller($app, $db)->cart();
     }
 
     public function testTheClientPlacesAnOrderAndTheStockIsReserved(): void
@@ -235,12 +413,12 @@ class CustomerOrderControllerTest extends TestCase
     public function testOrderingMoreThanTheStockIsRefusedWithTheFormBack(): void
     {
         $db = $this->schema();
-        $app = $this->engine($this->orderPost(['quantities' => [1 => 9]]));
+        $app = $this->engine($this->orderPost());
 
         $app->expects($this->once())
             ->method('render')
             ->with(
-                'user/order-form',
+                'user/cart',
                 $this->callback(static function (array $data): bool {
                     return is_string($data['error'])
                         && strpos($data['error'], 'Stock insuffisant') !== false;
@@ -248,7 +426,7 @@ class CustomerOrderControllerTest extends TestCase
             );
         $app->expects($this->never())->method('redirect');
 
-        $this->controller($app, $db)->createOrder();
+        $this->controller($app, $db, self::CUSTOMER_ID, [1 => 9])->createOrder();
 
         $this->assertSame(0, $this->value($db, 'SELECT COUNT(*) FROM orders'));
         $this->assertSame(4, $this->value($db, 'SELECT quantity FROM products WHERE id = 1'));
@@ -261,7 +439,7 @@ class CustomerOrderControllerTest extends TestCase
 
         $app->expects($this->once())
             ->method('render')
-            ->with('user/order-form', $this->callback(static function (array $data): bool {
+            ->with('user/cart', $this->callback(static function (array $data): bool {
                 return is_string($data['error']);
             }));
 
@@ -270,14 +448,19 @@ class CustomerOrderControllerTest extends TestCase
         $this->assertSame(0, $this->value($db, 'SELECT COUNT(*) FROM orders'));
     }
 
-    public function testAnEmptyOrderIsRefused(): void
+    public function testAnEmptyCartCannotBeSent(): void
     {
         $db = $this->schema();
-        $app = $this->engine($this->orderPost(['quantities' => [1 => 0]]));
+        $app = $this->engine($this->orderPost());
 
-        $app->expects($this->once())->method('render')->with('user/order-form');
+        $app->expects($this->once())
+            ->method('render')
+            ->with('user/cart', $this->callback(static function (array $data): bool {
+                return is_string($data['error'])
+                    && strpos($data['error'], 'vide') !== false;
+            }));
 
-        $this->controller($app, $db)->createOrder();
+        $this->controller($app, $db, self::CUSTOMER_ID, [])->createOrder();
 
         $this->assertSame(0, $this->value($db, 'SELECT COUNT(*) FROM orders'));
     }

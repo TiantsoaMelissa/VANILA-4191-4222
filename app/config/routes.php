@@ -74,8 +74,14 @@ $router->group('', function (Router $router) use ($config) {
             $router->get('/products/@id:[0-9]+', [CustomerController::class, 'product']);
             $router->get('/products/@id:[0-9]+/photo', [CustomerController::class, 'photo']);
 
-            // Le client commande et suit ses propres commandes.
-            $router->get('/commander', [CustomerController::class, 'orderForm']);
+            // Commande en cours : le client ajoute depuis le catalogue ou la
+            // fiche d'un produit, puis ouvre « Voir ma commande ».
+            $router->post('/panier/@id:[0-9]+/ajouter', [CustomerController::class, 'addToCart']);
+            $router->get('/panier', [CustomerController::class, 'cart']);
+            $router->post('/panier/@id:[0-9]+', [CustomerController::class, 'updateCartLine']);
+            $router->post('/panier/vider', [CustomerController::class, 'clearCart']);
+
+            // Commandes envoyées.
             $router->get('/commandes', [CustomerController::class, 'orders']);
             $router->post('/commandes', [CustomerController::class, 'createOrder']);
             $router->get('/commandes/@id:[0-9]+', [CustomerController::class, 'order']);

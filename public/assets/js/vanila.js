@@ -70,6 +70,24 @@
         recalculateOrder();
     }
 
+    // Catalogue et fiche produit : le prix total suit la quantité saisie.
+    document.querySelectorAll('.order-add').forEach(function (form) {
+        var input = form.querySelector('[data-quantity-input]');
+        var output = form.querySelector('[data-line-total]');
+        var unitPrice = parseInt(form.dataset.unitPrice, 10) || 0;
+
+        if (!input || !output) return;
+
+        function refresh() {
+            var quantity = parseInt(input.value, 10) || 0;
+            if (quantity < 0) quantity = 0;
+            output.textContent = formatAriary(quantity * unitPrice);
+        }
+
+        input.addEventListener('input', refresh);
+        refresh();
+    });
+
 document.querySelectorAll('[data-confirm]').forEach(function (button) {
     button.addEventListener('click', function (event) {
         var dialogId = button.dataset.confirm;

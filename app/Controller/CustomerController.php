@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Utils\AuditLogger;
+use App\Utils\Cart;
 use App\Utils\CurrentUser;
 use App\Utils\OrderStatus;
 use App\Utils\OrderWriter;
@@ -46,6 +47,9 @@ class CustomerController
     /** @var AuditLogger|null */
     private $auditLogger;
 
+    /** @var Cart */
+    private $cart;
+
     public function __construct(
         Engine $app,
         SimplePdo $db,
@@ -60,6 +64,7 @@ class CustomerController
         $this->currentUser = $currentUser ?? new CurrentUser($session);
         $this->orderWriter = $orderWriter;
         $this->auditLogger = $auditLogger;
+        $this->cart = new Cart($session);
     }
 
     /** Catalogue : produits disponibles, recherche et filtre par catégorie. */
@@ -115,8 +120,11 @@ class CustomerController
                 'name' => (string) ($data['name'] ?? ''),
                 'category' => (string) ($data['category'] ?? ''),
                 'price' => $this->money($data['price'] ?? 0),
+                'unit_price' => (int) ($data['price'] ?? 0),
                 'photo' => !empty($data['photo']),
+                'stock' => (int) ($data['quantity'] ?? 0),
                 'in_stock' => (int) ($data['quantity'] ?? 0) > 0,
+                'in_cart' => $this->cart->quantity((int) ($data['id'] ?? 0)),
             ];
         }
 
@@ -171,8 +179,11 @@ class CustomerController
                 'description' => (string) ($data['description'] ?? ''),
                 'category' => (string) ($data['category'] ?? ''),
                 'price' => $this->money($data['price'] ?? 0),
+                'unit_price' => (int) ($data['price'] ?? 0),
                 'photo' => !empty($data['photo']),
+                'stock' => (int) ($data['quantity'] ?? 0),
                 'in_stock' => (int) ($data['quantity'] ?? 0) > 0,
+                'in_cart' => $this->cart->quantity((int) ($data['id'] ?? 0)),
             ],
         ]);
     }
@@ -181,10 +192,114 @@ class CustomerController
      * COMMANDES DU CLIENT
      */
 
-    /** Formulaire de commande : produits disponibles et mode de réception. */
-    public function orderForm(): void
+    /**
+     * Ajoute une création à la commande en cours, depuis le catalogue ou
+     * depuis la fiche du produit.
+     *
+     * La quantité est vérifiée contre le stock au moment de l'ajout, et
+     * revérifiée à l'envoi : le panier ne réserve rien.
+     */
+    public function addToCart(string $id): void
     {
-        $this->renderOrderForm([], null);
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $productId = (int) $id;
+        $quantity = is_numeric($data['quantity'] ?? null) ? (int) $data['quantity'] : 1;
+
+        $retour = (string) ($data['retour'] ?? '');
+        $retour = $retour === 'produit'
+            ? '/user/products/' . $productId
+            : '/user/products';
+
+        if ($quantity < 1) {
+            $this->app->redirect($retour . '?message=quantite');
+            return;
+        }
+
+        $product = $this->sellableProduct($productId);
+
+        if ($product === null) {
+            $this->app->redirect($retour . '?message=indisponible');
+            return;
+        }
+
+        $stock = (int) ($product['quantity'] ?? 0);
+        $wanted = $this->cart->quantity($productId) + $quantity;
+
+        if ($wanted > $stock) {
+            $this->app->redirect($retour . '?message=stock');
+            return;
+        }
+
+        $this->cart->add($productId, $quantity);
+
+        $this->app->redirect($retour . '?message=ajoute');
+    }
+
+    /** « Voir ma commande » : la commande en cours, avant envoi. */
+    public function cart(): void
+    {
+        $this->renderCart([], null);
+    }
+
+    /** Corrige la quantité d'une ligne, ou la retire. */
+    public function updateCartLine(string $id): void
+    {
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $productId = (int) $id;
+
+        if (isset($data['retirer'])) {
+            $this->cart->remove($productId);
+            $this->app->redirect('/user/panier?message=retire');
+            return;
+        }
+
+        $quantity = is_numeric($data['quantity'] ?? null) ? (int) $data['quantity'] : 0;
+
+        if ($quantity > 0) {
+            $product = $this->sellableProduct($productId);
+
+            if ($product === null) {
+                $this->cart->remove($productId);
+                $this->app->redirect('/user/panier?message=indisponible');
+                return;
+            }
+
+            if ($quantity > (int) ($product['quantity'] ?? 0)) {
+                $this->app->redirect('/user/panier?message=stock');
+                return;
+            }
+        }
+
+        $this->cart->set($productId, $quantity);
+
+        $this->app->redirect('/user/panier?message=modifie');
+    }
+
+    /** Vide la commande en cours sans rien envoyer. */
+    public function clearCart(): void
+    {
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $this->cart->clear();
+
+        $this->app->redirect('/user/panier?message=vide');
     }
 
     /**
@@ -209,8 +324,14 @@ class CustomerController
             return;
         }
 
-        /** @var array<mixed,mixed> $quantities */
-        $quantities = is_array($data['quantities'] ?? null) ? $data['quantities'] : [];
+        // Les créations commandées viennent du panier, jamais du formulaire :
+        // la page d'envoi ne porte que les informations de réception.
+        $quantities = $this->cart->items();
+
+        if ($quantities === []) {
+            $this->renderCart($data, 'Votre commande est vide : ajoutez au moins une création.');
+            return;
+        }
 
         $input = [
             'customer_id' => $customerId,
@@ -225,9 +346,12 @@ class CustomerController
         try {
             $orderId = $this->writer()->create($input, $this->currentUser->actor());
         } catch (InvalidArgumentException $e) {
-            $this->renderOrderForm($data, $e->getMessage());
+            $this->renderCart($data, $e->getMessage());
             return;
         }
+
+        // La commande est en base : le panier a fini son travail.
+        $this->cart->clear();
 
         $this->app->redirect('/user/commandes/' . $orderId . '?message=creee');
     }
@@ -468,47 +592,77 @@ class CustomerController
         $data['customer'] = [
             'name' => is_string($username) && $username !== '' ? $username : 'Client',
         ];
+        // Pastille « Voir ma commande » du menu, présente sur chaque page.
+        $data['cartCount'] = $this->cart->count();
         $data['csrf_token'] = $this->csrfToken();
 
         $this->app->render($template, $data);
     }
 
     /**
-     * Formulaire de commande, avec la saisie conservée en cas d'erreur.
+     * « Voir ma commande » : les lignes du panier et les informations de
+     * réception, avec la saisie conservée en cas d'erreur.
+     *
+     * Les prix sont relus en base à chaque affichage, et chaque ligne est
+     * confrontée au stock du moment : une création épuisée depuis l'ajout
+     * est signalée et bloque l'envoi tant que la quantité n'est pas corrigée.
      *
      * @param array<string,mixed> $input
      */
-    private function renderOrderForm(array $input, ?string $error): void
+    private function renderCart(array $input, ?string $error): void
     {
-        /** @var array<mixed,mixed> $quantities */
-        $quantities = is_array($input['quantities'] ?? null) ? $input['quantities'] : [];
+        $items = $this->cart->items();
+        $lines = [];
+        $total = 0;
+        $blocked = false;
 
-        $products = [];
+        foreach ($items as $productId => $quantity) {
+            $product = $this->sellableProduct($productId);
 
-        foreach ($this->db->fetchAll(
-            'SELECT p.id, p.name, p.price, p.quantity, c.name AS category
-             FROM products p
-             INNER JOIN categories c ON c.id = p.category_id AND c.deleted_at IS NULL
-             WHERE p.deleted_at IS NULL AND p.available = 1 AND p.quantity > 0
-             ORDER BY c.name ASC, p.name ASC'
-        ) as $row) {
-            $data = $this->rowData($row);
-            $id = (int) ($data['id'] ?? 0);
+            if ($product === null) {
+                $lines[] = [
+                    'id' => $productId,
+                    'name' => 'Création retirée de la vente',
+                    'category' => '',
+                    'quantity' => $quantity,
+                    'stock' => 0,
+                    'unit_price' => 0,
+                    'price' => $this->money(0),
+                    'total' => $this->money(0),
+                    'available' => false,
+                ];
 
-            $products[] = [
-                'id' => $id,
-                'name' => (string) ($data['name'] ?? ''),
-                'category' => (string) ($data['category'] ?? ''),
-                'price' => $this->money($data['price'] ?? 0),
-                'stock' => (int) ($data['quantity'] ?? 0),
-                'quantity' => isset($quantities[$id]) && is_numeric($quantities[$id])
-                    ? (int) $quantities[$id]
-                    : 0,
+                $blocked = true;
+                continue;
+            }
+
+            $unitPrice = (int) ($product['price'] ?? 0);
+            $stock = (int) ($product['quantity'] ?? 0);
+            $lineTotal = $unitPrice * $quantity;
+            $total += $lineTotal;
+
+            if ($quantity > $stock) {
+                $blocked = true;
+            }
+
+            $lines[] = [
+                'id' => $productId,
+                'name' => (string) ($product['name'] ?? ''),
+                'category' => (string) ($product['category'] ?? ''),
+                'quantity' => $quantity,
+                'stock' => $stock,
+                'unit_price' => $unitPrice,
+                'price' => $this->money($unitPrice),
+                'total' => $this->money($lineTotal),
+                'available' => $quantity <= $stock,
             ];
         }
 
-        $this->render('user/order-form', 'Commander', [
-            'products' => $products,
+        $this->render('user/cart', 'Ma commande', [
+            'lines' => $lines,
+            'total' => $this->money($total),
+            'totalRaw' => $total,
+            'blocked' => $blocked,
             'receptionTypes' => $this->receptionTypes(),
             'input' => [
                 'reception_type' => (string) ($input['reception_type'] ?? 'RETRAIT'),
@@ -519,6 +673,25 @@ class CustomerController
             ],
             'error' => $error,
         ]);
+    }
+
+    /**
+     * Un produit réellement commandable, ou null : en vente, non supprimé,
+     * et dont la catégorie n'est pas à la corbeille.
+     *
+     * @return array<string,mixed>|null
+     */
+    private function sellableProduct(int $productId): ?array
+    {
+        $row = $this->db->fetchRow(
+            'SELECT p.id, p.name, p.price, p.quantity, c.name AS category
+             FROM products p
+             INNER JOIN categories c ON c.id = p.category_id AND c.deleted_at IS NULL
+             WHERE p.id = ? AND p.deleted_at IS NULL AND p.available = 1',
+            [$productId]
+        );
+
+        return $row === null ? null : $this->rowData($row);
     }
 
     /**
@@ -614,6 +787,13 @@ class CustomerController
             'creee' => 'Votre commande est enregistrée. Nous vous confirmons la suite rapidement.',
             'annulee' => 'Votre commande est annulée.',
             'reception' => 'Vos informations de réception sont enregistrées.',
+            'ajoute' => 'Ajouté à votre commande.',
+            'modifie' => 'Votre commande est à jour.',
+            'retire' => 'Création retirée de votre commande.',
+            'vide' => 'Votre commande est vidée.',
+            'stock' => 'Nous n’avons pas cette quantité en stock pour le moment.',
+            'indisponible' => 'Cette création n’est plus disponible.',
+            'quantite' => 'Indiquez une quantité d’au moins 1.',
         ];
 
         return $messages[$key] ?? null;

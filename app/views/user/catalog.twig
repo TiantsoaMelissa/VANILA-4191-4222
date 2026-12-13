@@ -7,8 +7,14 @@
         <h1>Nos créations</h1>
         <p>{{ pagination.total }} produit(s) disponible(s).</p>
     </div>
-    <a class="btn btn-primary" href="{{ user_url }}commander">Passer une commande</a>
+    <a class="btn btn-primary" href="{{ user_url }}panier">
+        Voir ma commande{% if cartCount %} ({{ cartCount }}){% endif %}
+    </a>
 </div>
+
+{% if message %}
+    <p class="alert-success">{{ message }}</p>
+{% endif %}
 
 <form class="card shop-filters" method="get" action="{{ user_url }}products">
     <div class="card-body toolbar">
@@ -59,7 +65,39 @@
                     <h2><a href="{{ user_url }}products/{{ product.id }}">{{ product.name }}</a></h2>
                     <strong>{{ product.price }}</strong>
 
-                    {% if not product.in_stock %}
+                    {% if product.in_stock %}
+                        <form
+                            class="order-add"
+                            method="post"
+                            action="{{ user_url }}panier/{{ product.id }}/ajouter"
+                            data-unit-price="{{ product.unit_price }}"
+                        >
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                            <label class="sr-only" for="qty-{{ product.id }}">
+                                Quantité de {{ product.name }}
+                            </label>
+                            <input
+                                id="qty-{{ product.id }}"
+                                name="quantity"
+                                type="number"
+                                min="1"
+                                max="{{ product.stock }}"
+                                value="1"
+                                data-quantity-input
+                            >
+
+                            <button class="btn btn-primary btn-sm" type="submit">Commander</button>
+
+                            <p class="order-add-total">
+                                Total : <strong data-line-total>{{ product.price }}</strong>
+                            </p>
+
+                            {% if product.in_cart %}
+                                <p class="form-hint">Déjà {{ product.in_cart }} dans votre commande.</p>
+                            {% endif %}
+                        </form>
+                    {% else %}
                         <span class="badge badge-warning">Momentanément épuisé</span>
                     {% endif %}
                 </div>

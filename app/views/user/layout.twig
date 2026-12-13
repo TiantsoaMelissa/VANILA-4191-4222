@@ -19,7 +19,9 @@
 
         <nav class="shop-nav" aria-label="Navigation client">
             <a href="{{ user_url }}products">Nos créations</a>
-            <a href="{{ user_url }}commander">Commander</a>
+            <a href="{{ user_url }}panier">
+                Voir ma commande{% if cartCount %} <span class="badge badge-neutral">{{ cartCount }}</span>{% endif %}
+            </a>
             <a href="{{ user_url }}commandes">Mes commandes</a>
         </nav>
 
