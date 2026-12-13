@@ -2,110 +2,137 @@
 
 {% block body %}
 
-\<div class="page-header">
-&#x20;   \<div>
-&#x20;       \<p class="eyebrow">Gestion commerciale\</p>
-&#x20;       \<h1>Catégories\</h1>
-&#x20;   \</div>
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Gestion commerciale</p>
+        <h1>Catégories</h1>
+    </div>
 
-```
-{% if permissions.manage_products %}
-    <a class="btn btn-primary" href="{{ base_url }}categories/new">
-        Ajouter une catégorie
-    </a>
-{% endif %}
-```
-
-\</div>
+    {% if permissions.manage_products %}
+        <a class="btn btn-primary" href="{{ base_url }}categories/new">
+            Ajouter une catégorie
+        </a>
+    {% endif %}
+</div>
 
 {% if error %}
-\<div class="alert alert-danger">{{ error }}\</div>
+    <div class="alert alert-danger">{{ error }}</div>
 {% endif %}
 
-\<section class="card">     \<div class="card-body">
+<section class="card">
+    <div class="card-body">
 
-```
-    <div class="toolbar">
-        <div class="search">
-            <label class="sr-only" for="category-search">Rechercher une catégorie</label>
-            <input id="category-search" type="search" placeholder="Rechercher une catégorie…">
+        <div class="toolbar">
+            <div class="search">
+                <label class="sr-only" for="category-search">Rechercher une catégorie</label>
+                <input id="category-search" type="search" placeholder="Rechercher une catégorie…">
+            </div>
+
+            <label class="sr-only" for="category-sort">Trier les catégories</label>
+
+            <select id="category-sort">
+                <option value="name">Nom A–Z</option>
+                <option value="recent">Tri : récent</option>
+            </select>
         </div>
 
-        <label class="sr-only" for="category-sort">Trier les catégories</label>
-
-        <select id="category-sort">
-            <option value="name">Nom A–Z</option>
-            <option value="recent">Tri : récent</option>
-        </select>
-    </div>
-
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>Nom</th>
-                    <th>Description</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-
-            <tbody>
-                {% for category in categories %}
+        <div class="table-wrap">
+            <table>
+                <thead>
                     <tr>
-                        <td><strong>{{ category.name }}</strong></td>
-                        <td>{{ category.description }}</td>
-                        <td>
-                            <div class="actions">
-                                {% if permissions.manage_products %}
-                                    <a
-                                        class="btn btn-text btn-sm"
-                                        href="{{ base_url }}categories/{{ category.id }}/edit"
-                                    >
-                                        Modifier
-                                    </a>
+                        <th>Nom</th>
+                        <th>Description</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
 
-                                    <form
-                                        method="post"
-                                        action="{{ base_url }}categories/{{ category.id }}/delete"
-                                        onsubmit="return confirm('Voulez-vous vraiment supprimer cette catégorie ?');"
-                                    >
-                                        <input
-                                            type="hidden"
-                                            name="csrf_token"
-                                            value="{{ csrf_token }}"
+                <tbody>
+                    {% for category in categories %}
+                        <tr>
+                            <td><strong>{{ category.name }}</strong></td>
+                            <td>{{ category.description }}</td>
+                            <td>
+                                <div class="actions">
+                                    {% if permissions.manage_products %}
+                                        <a
+                                            class="btn btn-text btn-sm"
+                                            href="{{ base_url }}categories/{{ category.id }}/edit"
                                         >
+                                            Modifier
+                                        </a>
 
-                                        <button class="btn btn-text btn-sm" type="submit">
-                                            Supprimer
-                                        </button>
-                                    </form>
-                                {% endif %}
-                            </div>
-                        </td>
-                    </tr>
-                {% else %}
-                    <tr>
-                        <td colspan="3">
-                            <div class="empty-state">
-                                <strong>Aucune catégorie</strong>
-                                <span>Ajoutez votre première catégorie.</span>
-                            </div>
-                        </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                                        <form
+                                            method="post"
+                                            action="{{ base_url }}categories/{{ category.id }}/delete"
+                                            onsubmit="return confirm('Voulez-vous vraiment supprimer cette catégorie ?');"
+                                        >
+                                            <input
+                                                type="hidden"
+                                                name="csrf_token"
+                                                value="{{ csrf_token }}"
+                                            >
+
+                                            <button class="btn btn-text btn-sm" type="submit">
+                                                Supprimer
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="3">
+                                <div class="empty-state">
+                                    <strong>Aucune catégorie</strong>
+                                    <span>Ajoutez votre première catégorie.</span>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-footer">
+            <span>{{ categories|length }} catégorie(s)</span>
+        </div>
+
     </div>
+</section>
 
-    <div class="table-footer">
-        <span>{{ categories|length }} catégorie(s)</span>
-    </div>
+<script nonce="{{ csp_nonce }}">
+document.addEventListener('DOMContentLoaded', function () {
+    const search = document.getElementById('category-search');
+    const sort = document.getElementById('category-sort');
+    const tbody = document.querySelector('table tbody');
 
-</div>
-```
+    if (!search || !sort || !tbody) {
+        return;
+    }
 
-\</section>
+    function filterAndSort() {
+        const query = search.value.toLowerCase().trim();
+        const rows = Array.from(tbody.querySelectorAll('tr'));
 
-\<script nonce="{{ csp_nonce }}"> document.addEventListener('DOMContentLoaded', function () {     const search = document.getElementById('category-search');     const sort = document.getElementById('category-sort');     const tbody = document.querySelector('table tbody');      if (!search || !sort || !tbody) {         return;     }      function filterAndSort() {         const query = search.value.toLowerCase().trim();         const rows = Array.from(tbody.querySelectorAll('tr'));          rows.forEach(function (row) {             row\.hidden = !row\.textContent.toLowerCase().includes(query);         });          if (sort.value === 'name') {             rows.sort(function (a, b) {                 return a.cells[0].textContent.localeCompare(b.cells[0].textContent);             });              rows.forEach(function (row) {                 tbody.appendChild(row);             });         }     }      search.addEventListener('input', filterAndSort);     sort.addEventListener('change', filterAndSort); }); \</script>
+        rows.forEach(function (row) {
+            row.hidden = !row.textContent.toLowerCase().includes(query);
+        });
+
+        if (sort.value === 'name') {
+            rows.sort(function (a, b) {
+                return a.cells[0].textContent.localeCompare(b.cells[0].textContent);
+            });
+
+            rows.forEach(function (row) {
+                tbody.appendChild(row);
+            });
+        }
+    }
+
+    search.addEventListener('input', filterAndSort);
+    sort.addEventListener('change', filterAndSort);
+});
+</script>
 
 {% endblock %}
