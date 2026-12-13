@@ -28,6 +28,8 @@ class AuditLogger
     public const ACTION_HARD_DELETE = 'HARD_DELETE';
     public const ACTION_ORDER_STATUS_CHANGED = 'ORDER_STATUS_CHANGED';
     public const ACTION_RESTORE = 'RESTORE';
+    public const ACTION_USER_CREATED = 'USER_CREATED';
+    public const ACTION_USER_STATUS_CHANGED = 'USER_STATUS_CHANGED';
 
     /** Clés jamais enregistrées, quelle que soit la casse. */
     private const FORBIDDEN_DETAIL_KEYS = [
@@ -63,6 +65,8 @@ class AuditLogger
         self::ACTION_HARD_DELETE,
         self::ACTION_ORDER_STATUS_CHANGED,
         self::ACTION_RESTORE,
+        self::ACTION_USER_CREATED,
+        self::ACTION_USER_STATUS_CHANGED,
     ];
 
     /** @var SimplePdo */
@@ -87,6 +91,8 @@ class AuditLogger
             self::ACTION_HARD_DELETE => 'Suppression définitive',
             self::ACTION_ORDER_STATUS_CHANGED => 'Changement de statut de commande',
             self::ACTION_RESTORE => 'Restauration depuis la corbeille',
+            self::ACTION_USER_CREATED => 'Création d\'un compte du personnel',
+            self::ACTION_USER_STATUS_CHANGED => 'Activation ou désactivation d\'un compte',
         ];
     }
 

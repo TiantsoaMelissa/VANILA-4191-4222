@@ -134,16 +134,29 @@ $router->group('', function (Router $router) use ($config) {
         $router->post('/orders/cancel', [VanilaController::class, 'cancelOrder']);
         $router->post('/orders/@id:[0-9]+/status', [VanilaController::class, 'updateOrderStatus']);
 
-        // Corbeille : éléments supprimés et restauration
-        $router->get('/corbeille', [TrashController::class, 'index']);
-        $router->post('/corbeille/products/@id:[0-9]+/restore', [TrashController::class, 'restoreProduct']);
-        $router->post('/corbeille/clients/@id:[0-9]+/restore', [TrashController::class, 'restoreClient']);
-        $router->post('/corbeille/categories/@id:[0-9]+/restore', [TrashController::class, 'restoreCategory']);
+        // Corbeille — administrateurs seulement : la restauration et la
+        // suppression définitive sont de sa responsabilité.
+        $router->group('/corbeille', function (Router $router) {
+            $router->get('', [TrashController::class, 'index']);
 
-        // Utilisateurs
-        $router->get('/users', [VanilaController::class, 'users']);
-        $router->get('/users/new', [VanilaController::class, 'userForm']);
-        $router->post('/users/@id:[0-9]+/role', [VanilaController::class, 'updateUserRole']);
+            $router->post('/products/@id:[0-9]+/restore', [TrashController::class, 'restoreProduct']);
+            $router->post('/clients/@id:[0-9]+/restore', [TrashController::class, 'restoreClient']);
+            $router->post('/categories/@id:[0-9]+/restore', [TrashController::class, 'restoreCategory']);
+
+            $router->post('/products/@id:[0-9]+/purge', [TrashController::class, 'purgeProduct']);
+            $router->post('/clients/@id:[0-9]+/purge', [TrashController::class, 'purgeClient']);
+            $router->post('/categories/@id:[0-9]+/purge', [TrashController::class, 'purgeCategory']);
+        }, [AdminMiddleware::class]);
+
+        // Utilisateurs — administrateurs seulement : création des comptes du
+        // personnel, changement de rôle, activation et désactivation.
+        $router->group('/users', function (Router $router) {
+            $router->get('', [VanilaController::class, 'users']);
+            $router->get('/new', [VanilaController::class, 'userForm']);
+            $router->post('', [VanilaController::class, 'createUser']);
+            $router->post('/@id:[0-9]+/role', [VanilaController::class, 'updateUserRole']);
+            $router->post('/@id:[0-9]+/etat', [VanilaController::class, 'toggleUser']);
+        }, [AdminMiddleware::class]);
 
         // Journal — administrateurs seulement (AdminMiddleware).
         // Le journal vit en base : sans base de données, la page n'existe pas.

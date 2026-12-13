@@ -34,6 +34,7 @@ class TrashControllerTest extends TestCase
             id INTEGER PRIMARY KEY,
             category_id INTEGER,
             name TEXT,
+            photo TEXT DEFAULT NULL,
             deleted_at TEXT DEFAULT NULL
         )');
 
@@ -47,6 +48,23 @@ class TrashControllerTest extends TestCase
         $db->exec('CREATE TABLE orders (
             id INTEGER PRIMARY KEY,
             customer_id INTEGER
+        )');
+
+        $db->exec('CREATE TABLE customer_email_verifications (
+            id INTEGER PRIMARY KEY,
+            customer_id INTEGER
+        )');
+
+        $db->exec('CREATE TABLE customer_password_resets (
+            id INTEGER PRIMARY KEY,
+            customer_id INTEGER
+        )');
+
+        $db->exec('CREATE TABLE order_lines (
+            id INTEGER PRIMARY KEY,
+            order_id INTEGER,
+            product_id INTEGER,
+            quantity INTEGER
         )');
 
         $db->exec("INSERT INTO categories (id, name, deleted_at) VALUES
@@ -92,6 +110,18 @@ class TrashControllerTest extends TestCase
             'user_id' => 1,
             'user_username' => 'mia',
             'user_role' => CurrentUser::ROLE_ADMINISTRATEUR,
+        ]);
+
+        return new TrashController($app, $db, $session, new CurrentUser($session));
+    }
+
+    private function managerController(Engine $app, SimplePdo $db): TrashController
+    {
+        $session = FakeSession::withValues($this, [
+            'csrf_token' => 'jeton-de-test',
+            'user_id' => 2,
+            'user_username' => 'lova',
+            'user_role' => CurrentUser::ROLE_GESTIONNAIRE,
         ]);
 
         return new TrashController($app, $db, $session, new CurrentUser($session));
@@ -193,6 +223,130 @@ class TrashControllerTest extends TestCase
         $app->expects($this->once())->method('halt')->with(404, $this->stringContains('corbeille'));
 
         $this->controller($app, $db)->restoreCategory('1');
+    }
+
+    /**
+     * Le niveau 3-2 réserve la suppression définitive à l'administrateur.
+     */
+    public function testAManagerCannotPurgeAnything(): void
+    {
+        $db = $this->schema();
+        $app = $this->engine(['csrf_token' => 'jeton-de-test']);
+
+        $app->expects($this->once())
+            ->method('halt')
+            ->with(403, $this->stringContains('administrateur'));
+
+        $this->managerController($app, $db)->purgeCategory('2');
+
+        $this->assertSame(
+            self::DELETED_AT,
+            $this->value($db, 'SELECT deleted_at FROM categories WHERE id = 2')
+        );
+    }
+
+    public function testPurgingAClientWithoutOrdersRemovesTheRow(): void
+    {
+        $db = $this->schema();
+        $db->exec('DELETE FROM orders');
+
+        $app = $this->engine(['csrf_token' => 'jeton-de-test']);
+        $app->expects($this->once())->method('redirect')->with('/admin/corbeille');
+        $app->expects($this->never())->method('halt');
+
+        $this->controller($app, $db)->purgeClient('2');
+
+        $this->assertSame(
+            '0',
+            (string) $this->value($db, 'SELECT COUNT(*) AS c FROM customers WHERE id = 2')
+        );
+    }
+
+    /** Une commande garde son client : la purge est refusée, pas silencieuse. */
+    public function testPurgingAClientThatStillHasOrdersIsRefused(): void
+    {
+        $db = $this->schema();
+        $app = $this->engine(['csrf_token' => 'jeton-de-test']);
+
+        $app->expects($this->once())
+            ->method('halt')
+            ->with(409, $this->stringContains('commandes'));
+        $app->expects($this->never())->method('redirect');
+
+        $this->controller($app, $db)->purgeClient('2');
+
+        $this->assertSame(
+            '1',
+            (string) $this->value($db, 'SELECT COUNT(*) AS c FROM customers WHERE id = 2')
+        );
+    }
+
+    public function testPurgingAProductListedInAnOrderIsRefused(): void
+    {
+        $db = $this->schema();
+        $db->exec('INSERT INTO order_lines (id, order_id, product_id, quantity) VALUES (1, 1, 3, 2)');
+
+        $app = $this->engine(['csrf_token' => 'jeton-de-test']);
+
+        $app->expects($this->once())
+            ->method('halt')
+            ->with(409, $this->stringContains('commandes'));
+
+        $this->controller($app, $db)->purgeProduct('3');
+
+        $this->assertSame(
+            '1',
+            (string) $this->value($db, 'SELECT COUNT(*) AS c FROM products WHERE id = 3')
+        );
+    }
+
+    public function testPurgingAnUnusedProductRemovesTheRow(): void
+    {
+        $db = $this->schema();
+        $app = $this->engine(['csrf_token' => 'jeton-de-test']);
+
+        $app->expects($this->once())->method('redirect')->with('/admin/corbeille');
+        $app->expects($this->never())->method('halt');
+
+        $this->controller($app, $db)->purgeProduct('3');
+
+        $this->assertSame(
+            '0',
+            (string) $this->value($db, 'SELECT COUNT(*) AS c FROM products WHERE id = 3')
+        );
+    }
+
+    /** Une catégorie qui tient encore des produits n'est pas purgeable. */
+    public function testPurgingACategoryThatStillHoldsProductsIsRefused(): void
+    {
+        $db = $this->schema();
+        $app = $this->engine(['csrf_token' => 'jeton-de-test']);
+
+        $app->expects($this->once())
+            ->method('halt')
+            ->with(409, $this->stringContains('produit'));
+
+        $this->controller($app, $db)->purgeCategory('2');
+
+        $this->assertSame(
+            '1',
+            (string) $this->value($db, 'SELECT COUNT(*) AS c FROM categories WHERE id = 2')
+        );
+    }
+
+    public function testPurgeWithoutCsrfTokenIsRefused(): void
+    {
+        $db = $this->schema();
+        $app = $this->engine();
+
+        $app->expects($this->once())->method('halt')->with(403, $this->stringContains('sécurité'));
+
+        $this->controller($app, $db)->purgeProduct('3');
+
+        $this->assertSame(
+            '1',
+            (string) $this->value($db, 'SELECT COUNT(*) AS c FROM products WHERE id = 3')
+        );
     }
 
     /**

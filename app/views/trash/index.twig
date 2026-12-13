@@ -5,7 +5,10 @@
     <div>
         <p class="eyebrow">Gestion commerciale</p>
         <h1>Corbeille</h1>
-        <p>Les éléments supprimés restent ici. Rien n'est effacé définitivement.</p>
+        <p>
+            Les éléments supprimés restent ici jusqu'à ce qu'un administrateur
+            les restaure ou les supprime définitivement.
+        </p>
     </div>
 </div>
 
@@ -46,10 +49,29 @@
                             </td>
                             <td>{{ product.deleted_at }}</td>
                             <td>
-                                <form method="post" action="{{ admin_url }}corbeille/products/{{ product.id }}/restore">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                    <button class="btn btn-text btn-sm" type="submit">Restaurer</button>
-                                </form>
+                                <div class="actions">
+                                    {% if permissions.restore_items %}
+                                        <form method="post" action="{{ admin_url }}corbeille/products/{{ product.id }}/restore">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                            <button class="btn btn-text btn-sm" type="submit">Restaurer</button>
+                                        </form>
+                                    {% endif %}
+
+                                    {% if permissions.purge_trash %}
+                                        {% if product.can_purge %}
+                                            <form
+                                                method="post"
+                                                action="{{ admin_url }}corbeille/products/{{ product.id }}/purge"
+                                                onsubmit="return confirm('Supprimer définitivement ce produit ? Cette action est irréversible.');"
+                                            >
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                                <button class="btn btn-text btn-sm" type="submit">Supprimer définitivement</button>
+                                            </form>
+                                        {% else %}
+                                            <span class="text-muted">{{ product.orders }} commande(s) : purge impossible</span>
+                                        {% endif %}
+                                    {% endif %}
+                                </div>
                             </td>
                         </tr>
                     {% endfor %}
@@ -88,10 +110,29 @@
                             <td>{{ client.orders }}</td>
                             <td>{{ client.deleted_at }}</td>
                             <td>
-                                <form method="post" action="{{ admin_url }}corbeille/clients/{{ client.id }}/restore">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                    <button class="btn btn-text btn-sm" type="submit">Restaurer</button>
-                                </form>
+                                <div class="actions">
+                                    {% if permissions.restore_items %}
+                                        <form method="post" action="{{ admin_url }}corbeille/clients/{{ client.id }}/restore">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                            <button class="btn btn-text btn-sm" type="submit">Restaurer</button>
+                                        </form>
+                                    {% endif %}
+
+                                    {% if permissions.purge_trash %}
+                                        {% if client.can_purge %}
+                                            <form
+                                                method="post"
+                                                action="{{ admin_url }}corbeille/clients/{{ client.id }}/purge"
+                                                onsubmit="return confirm('Supprimer définitivement ce client ? Cette action est irréversible.');"
+                                            >
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                                <button class="btn btn-text btn-sm" type="submit">Supprimer définitivement</button>
+                                            </form>
+                                        {% else %}
+                                            <span class="text-muted">{{ client.orders }} commande(s) : purge impossible</span>
+                                        {% endif %}
+                                    {% endif %}
+                                </div>
                             </td>
                         </tr>
                     {% endfor %}
@@ -123,10 +164,29 @@
                             <td>{{ category.products }}</td>
                             <td>{{ category.deleted_at }}</td>
                             <td>
-                                <form method="post" action="{{ admin_url }}corbeille/categories/{{ category.id }}/restore">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                    <button class="btn btn-text btn-sm" type="submit">Restaurer</button>
-                                </form>
+                                <div class="actions">
+                                    {% if permissions.restore_items %}
+                                        <form method="post" action="{{ admin_url }}corbeille/categories/{{ category.id }}/restore">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                            <button class="btn btn-text btn-sm" type="submit">Restaurer</button>
+                                        </form>
+                                    {% endif %}
+
+                                    {% if permissions.purge_trash %}
+                                        {% if category.can_purge %}
+                                            <form
+                                                method="post"
+                                                action="{{ admin_url }}corbeille/categories/{{ category.id }}/purge"
+                                                onsubmit="return confirm('Supprimer définitivement cette catégorie ? Cette action est irréversible.');"
+                                            >
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                                <button class="btn btn-text btn-sm" type="submit">Supprimer définitivement</button>
+                                            </form>
+                                        {% else %}
+                                            <span class="text-muted">contient des produits : purge impossible</span>
+                                        {% endif %}
+                                    {% endif %}
+                                </div>
                             </td>
                         </tr>
                     {% endfor %}

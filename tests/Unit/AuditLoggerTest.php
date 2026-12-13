@@ -167,6 +167,8 @@ class AuditLoggerTest extends TestCase
                 AuditLogger::ACTION_HARD_DELETE,
                 AuditLogger::ACTION_ORDER_STATUS_CHANGED,
                 AuditLogger::ACTION_RESTORE,
+                AuditLogger::ACTION_USER_CREATED,
+                AuditLogger::ACTION_USER_STATUS_CHANGED,
             ]
         );
     }

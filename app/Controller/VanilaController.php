@@ -355,7 +355,7 @@ class VanilaController
 
         if ($username !== '' && $password !== '' && $this->db !== null) {
             $user = $this->database()->fetchRow(
-                'SELECT id, username, password_hash, role
+                'SELECT id, username, password_hash, role, is_active
                  FROM users
                  WHERE username = ? OR telephone = ?',
                 [$username, $username]
@@ -395,6 +395,32 @@ class VanilaController
             );
 
             $this->renderStaffLogin('Identifiant ou mot de passe incorrect.');
+            return;
+        }
+
+        // Un compte désactivé garde son mot de passe valide mais n'ouvre plus de session.
+        if (array_key_exists('is_active', $userData) && (int) $userData['is_active'] === 0) {
+            $this->audit(
+                AuditLogger::ACTION_LOGIN_FAILED,
+                'users',
+                isset($userData['id']) ? (int) $userData['id'] : null,
+                [
+                    'portail' => 'personnel',
+                    'identifiant' => $username,
+                    'raison' => 'compte désactivé',
+                ],
+                [
+                    'type' => AuditLogger::ACTOR_USER,
+                    'id' => isset($userData['id']) ? (int) $userData['id'] : null,
+                    'label' => isset($userData['username'])
+                        ? (string) $userData['username']
+                        : null,
+                ]
+            );
+
+            $this->renderStaffLogin(
+                'Ce compte est désactivé. Contactez un administrateur.'
+            );
             return;
         }
 
@@ -2317,7 +2343,9 @@ public function orderDetail(string $id): void
 
         if ($this->db !== null) {
             $rows = $this->database()->fetchAll(
-                'SELECT id, username, telephone, role FROM users ORDER BY username ASC'
+                'SELECT id, username, telephone, role, is_active
+                 FROM users
+                 ORDER BY username ASC'
             );
 
             $roleLabels = CurrentUser::roleLabels();
@@ -2325,6 +2353,8 @@ public function orderDetail(string $id): void
             foreach ($rows as $row) {
                 $data = $this->getRowData($row);
                 $role = strtoupper((string) ($data['role'] ?? ''));
+                $active = !array_key_exists('is_active', $data)
+                    || (int) $data['is_active'] === 1;
 
                 $users[] = [
                     'id' => (int) ($data['id'] ?? 0),
@@ -2332,8 +2362,17 @@ public function orderDetail(string $id): void
                     'telephone' => (string) ($data['telephone'] ?? ''),
                     'role' => $role,
                     'role_label' => $roleLabels[$role] ?? $role,
+                    'is_active' => $active,
+                    'state_label' => $active ? 'Actif' : 'Désactivé',
                 ];
             }
+        }
+
+        $message = null;
+        $created = trim((string) ($this->app->request()->query['cree'] ?? ''));
+
+        if ($created !== '') {
+            $message = 'Compte « ' . $created . ' » créé.';
         }
 
         $this->render('users/index', 'Utilisateurs', [
@@ -2341,6 +2380,7 @@ public function orderDetail(string $id): void
             'roles' => CurrentUser::roleLabels(),
             'currentUserId' => $this->currentUser->id(),
             'csrf_token' => $this->csrfToken(),
+            'message' => $message,
             'demoData' => false,
         ]);
     }
@@ -2420,8 +2460,200 @@ public function orderDetail(string $id): void
 
     public function userForm(): void
     {
+        $this->renderUserForm([], null);
+    }
+
+    /**
+     * Crée un compte du personnel.
+     *
+     * Réservé aux administrateurs ; l'identifiant et le téléphone sont uniques,
+     * le mot de passe n'est jamais stocké en clair ni inscrit au journal.
+     */
+    public function createUser(): void
+    {
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        if (!$this->currentUser->isAdmin()) {
+            $this->app->halt(403, 'Seul un administrateur peut créer un compte.');
+            return;
+        }
+
+        if ($this->db === null) {
+            $this->app->halt(500, 'Base de données indisponible.');
+            return;
+        }
+
+        $username = trim((string) ($data['username'] ?? ''));
+        $telephone = trim((string) ($data['telephone'] ?? ''));
+        $role = strtoupper(trim((string) ($data['role'] ?? '')));
+        $password = (string) ($data['password'] ?? '');
+        $confirmation = (string) ($data['password_confirmation'] ?? '');
+
+        $input = [
+            'username' => $username,
+            'telephone' => $telephone,
+            'role' => $role,
+        ];
+
+        if ($username === '' || $telephone === '') {
+            $this->renderUserForm($input, 'L\'identifiant et le téléphone sont obligatoires.');
+            return;
+        }
+
+        if (!CurrentUser::isKnownRole($role)) {
+            $this->renderUserForm($input, 'Choisissez un rôle dans la liste.');
+            return;
+        }
+
+        if (strlen($password) < 8) {
+            $this->renderUserForm($input, 'Le mot de passe doit faire au moins 8 caractères.');
+            return;
+        }
+
+        if ($password !== $confirmation) {
+            $this->renderUserForm($input, 'Les deux mots de passe ne correspondent pas.');
+            return;
+        }
+
+        $existing = $this->database()->fetchRow(
+            'SELECT id FROM users WHERE username = ? OR telephone = ?',
+            [$username, $telephone]
+        );
+
+        if ($existing !== null) {
+            $this->renderUserForm(
+                $input,
+                'Cet identifiant ou ce téléphone est déjà utilisé.'
+            );
+            return;
+        }
+
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+
+        $this->database()->runQuery(
+            'INSERT INTO users (username, telephone, role, password_hash, is_active)
+             VALUES (?, ?, ?, ?, 1)',
+            [$username, $telephone, $role, $hash]
+        );
+
+        $newId = (int) $this->database()->lastInsertId();
+
+        $this->audit(
+            AuditLogger::ACTION_USER_CREATED,
+            'users',
+            $newId,
+            [
+                'nom_utilisateur' => $username,
+                'telephone' => $telephone,
+                'role' => $role,
+            ]
+        );
+
+        $this->app->redirect('/admin/users?cree=' . urlencode($username));
+    }
+
+    /**
+     * Active ou désactive un compte du personnel.
+     *
+     * Réservé aux administrateurs. Un administrateur ne peut pas se désactiver
+     * lui-même, et le dernier administrateur actif reste actif.
+     */
+    public function toggleUser(string $id): void
+    {
+        $id = (int) $id;
+
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        if (!$this->currentUser->isAdmin()) {
+            $this->app->halt(403, 'Seul un administrateur peut activer un compte.');
+            return;
+        }
+
+        if ($this->currentUser->id() === $id) {
+            $this->app->halt(409, 'Vous ne pouvez pas désactiver votre propre compte.');
+            return;
+        }
+
+        $user = $this->database()->fetchRow(
+            'SELECT id, username, role, is_active FROM users WHERE id = ?',
+            [$id]
+        );
+
+        if ($user === null) {
+            $this->app->halt(404, 'Utilisateur introuvable.');
+            return;
+        }
+
+        $userData = $this->getRowData($user);
+        $wasActive = !array_key_exists('is_active', $userData)
+            || (int) $userData['is_active'] === 1;
+        $role = strtoupper((string) ($userData['role'] ?? ''));
+
+        if ($wasActive && $role === CurrentUser::ROLE_ADMINISTRATEUR) {
+            $row = $this->database()->fetchRow(
+                'SELECT COUNT(*) AS total
+                 FROM users
+                 WHERE role = ? AND is_active = 1',
+                [CurrentUser::ROLE_ADMINISTRATEUR]
+            );
+
+            $admins = $row === null
+                ? 0
+                : (int) ($this->getRowData($row)['total'] ?? 0);
+
+            if ($admins <= 1) {
+                $this->app->halt(
+                    409,
+                    'Gardez au moins un administrateur actif.'
+                );
+                return;
+            }
+        }
+
+        $this->database()->runQuery(
+            'UPDATE users SET is_active = ? WHERE id = ?',
+            [$wasActive ? 0 : 1, $id]
+        );
+
+        $this->audit(
+            AuditLogger::ACTION_USER_STATUS_CHANGED,
+            'users',
+            $id,
+            [
+                'nom_utilisateur' => (string) ($userData['username'] ?? ''),
+                'ancien_etat' => $wasActive ? 'actif' : 'désactivé',
+                'nouvel_etat' => $wasActive ? 'désactivé' : 'actif',
+            ]
+        );
+
+        $this->app->redirect('/admin/users');
+    }
+
+    /**
+     * @param array<string,string> $input
+     */
+    private function renderUserForm(array $input, ?string $error): void
+    {
         $this->render('users/form', 'Ajouter un utilisateur', [
-            'demoData' => true,
+            'roles' => CurrentUser::roleLabels(),
+            'input' => [
+                'username' => $input['username'] ?? '',
+                'telephone' => $input['telephone'] ?? '',
+                'role' => $input['role'] ?? CurrentUser::ROLE_UTILISATEUR,
+            ],
+            'error' => $error,
+            'csrf_token' => $this->csrfToken(),
+            'demoData' => false,
         ]);
     }
 

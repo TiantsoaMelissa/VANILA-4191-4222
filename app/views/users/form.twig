@@ -1,5 +1,60 @@
 {% extends 'layout.twig' %}
+
 {% block body %}
-<div class="page-header"><div><p class="eyebrow">Administration</p><h1>Ajouter un utilisateur</h1></div><a class="btn btn-secondary" href="{{ admin_url }}users">Retour</a></div>
-<form class="card"><div class="card-body form-grid"><div class="field"><label for="user-name">Nom</label><input id="user-name" name="name" required></div><div class="field"><label for="user-email">Adresse e-mail</label><input id="user-email" name="email" type="email" required></div><div class="field"><label for="user-role">Rôle</label><select id="user-role" name="role"><option value="utilisateur">Utilisateur</option><option value="gestionnaire">Gestionnaire</option><option value="administrateur">Administrateur</option></select></div><div class="field"><label for="user-password">Mot de passe initial</label><input id="user-password" name="password" type="password" minlength="8" required></div><div class="form-actions full"><button class="btn btn-secondary" type="reset">Réinitialiser</button><button class="btn btn-primary" type="button" data-toast="Création disponible après intégration backend">Enregistrer</button></div></div></form>
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Administration</p>
+        <h1>Ajouter un utilisateur</h1>
+    </div>
+    <a class="btn btn-secondary" href="{{ admin_url }}users">Retour</a>
+</div>
+
+{% if error %}
+    <p class="text-danger">{{ error }}</p>
+{% endif %}
+
+<form class="card" method="post" action="{{ admin_url }}users">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="card-body form-grid">
+        <div class="field">
+            <label for="user-name">Identifiant</label>
+            <input id="user-name" name="username" value="{{ input.username }}" required>
+            <span class="form-hint">Sert à la connexion du personnel.</span>
+        </div>
+
+        <div class="field">
+            <label for="user-phone">Téléphone</label>
+            <input id="user-phone" name="telephone" value="{{ input.telephone }}" required>
+            <span class="form-hint">Permet aussi de se connecter.</span>
+        </div>
+
+        <div class="field">
+            <label for="user-role">Rôle</label>
+            <select id="user-role" name="role">
+                {% for value, label in roles %}
+                    <option value="{{ value }}" {{ input.role == value ? 'selected' : '' }}>
+                        {{ label }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="user-password">Mot de passe initial</label>
+            <input id="user-password" name="password" type="password" minlength="8" required>
+            <span class="form-hint">8 caractères au minimum.</span>
+        </div>
+
+        <div class="field">
+            <label for="user-password-2">Confirmation</label>
+            <input id="user-password-2" name="password_confirmation" type="password" minlength="8" required>
+        </div>
+
+        <div class="form-actions full">
+            <a class="btn btn-secondary" href="{{ admin_url }}users">Annuler</a>
+            <button class="btn btn-primary" type="submit">Créer le compte</button>
+        </div>
+    </div>
+</form>
 {% endblock %}

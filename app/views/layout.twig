@@ -30,7 +30,7 @@
                 {% if permissions.manage_orders %}
                     <a href="{{ admin_url }}orders"><span aria-hidden="true">▤</span> Commandes</a>
                 {% endif %}
-                {% if permissions.manage_products %}
+                {% if permissions.view_trash %}
                     <a href="{{ admin_url }}corbeille"><span aria-hidden="true">♻</span> Corbeille</a>
                 {% endif %}
                 {% if permissions.manage_users %}
