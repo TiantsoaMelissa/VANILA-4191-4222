@@ -59,7 +59,10 @@
                         data-quantity-input
                     >
 
-                    <button class="btn btn-primary" type="submit">Commander</button>
+                    <button class="btn btn-primary btn-icon" type="submit">
+                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-bag"></use></svg>
+                        <span>Commander</span>
+                    </button>
 
                     <p class="order-add-total">
                         Total : <strong data-line-total>{{ product.price }}</strong>

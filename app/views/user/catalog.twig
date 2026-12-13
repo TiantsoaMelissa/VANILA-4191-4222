@@ -7,8 +7,9 @@
         <h1>Nos créations</h1>
         <p>{{ pagination.total }} produit(s) disponible(s).</p>
     </div>
-    <a class="btn btn-primary" href="{{ user_url }}panier">
-        Voir ma commande{% if cartCount %} ({{ cartCount }}){% endif %}
+    <a class="btn btn-primary btn-icon" href="{{ user_url }}panier">
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-bag"></use></svg>
+        <span>Ma commande{% if cartCount %} ({{ cartCount }}){% endif %}</span>
     </a>
 </div>
 
@@ -87,7 +88,10 @@
                                 data-quantity-input
                             >
 
-                            <button class="btn btn-primary btn-sm" type="submit">Commander</button>
+                            <button class="btn btn-primary btn-sm btn-icon" type="submit">
+                                <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-bag"></use></svg>
+                                <span>Commander</span>
+                            </button>
 
                             <p class="order-add-total">
                                 Total : <strong data-line-total>{{ product.price }}</strong>

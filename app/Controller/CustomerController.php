@@ -589,11 +589,16 @@ class CustomerController
         $username = $this->session === null ? null : $this->session->get('customer_username');
 
         $data['title'] = $title;
+        $name = is_string($username) && $username !== '' ? $username : 'Client';
+
         $data['customer'] = [
-            'name' => is_string($username) && $username !== '' ? $username : 'Client',
+            'name' => $name,
+            'initial' => $this->initial($name),
         ];
-        // Pastille « Voir ma commande » du menu, présente sur chaque page.
+        // Pastille de la commande en cours et onglet actif du menu : les deux
+        // sont dans l'en-tête, donc calculés pour chaque page.
         $data['cartCount'] = $this->cart->count();
+        $data['nav'] = $this->navKey($template);
         $data['csrf_token'] = $this->csrfToken();
 
         $this->app->render($template, $data);
@@ -831,6 +836,39 @@ class CustomerController
         $timestamp = strtotime($value);
 
         return $timestamp === false ? $value : date('d/m/Y H:i', $timestamp);
+    }
+
+    /**
+     * Onglet actif du menu, déduit du gabarit affiché.
+     */
+    private function navKey(string $template): string
+    {
+        $tabs = [
+            'user/catalog' => 'catalogue',
+            'user/product' => 'catalogue',
+            'user/cart' => 'panier',
+            'user/orders' => 'commandes',
+            'user/order' => 'commandes',
+        ];
+
+        return $tabs[$template] ?? '';
+    }
+
+    /**
+     * Initiale affichée dans la pastille du compte.
+     *
+     * `preg_match` plutôt que `mb_substr` : l'extension mbstring n'est pas
+     * garantie dans l'image Docker du projet.
+     */
+    private function initial(string $name): string
+    {
+        $name = trim($name);
+
+        if ($name === '' || preg_match('/^./u', $name, $matches) !== 1) {
+            return 'C';
+        }
+
+        return strtoupper($matches[0]);
     }
 
     private function csrfToken(): string

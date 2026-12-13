@@ -11,6 +11,31 @@
 <body class="shop-page">
     <a class="skip-link" href="#main-content">Aller au contenu principal</a>
 
+    {# Icônes en ligne : pas de dépendance externe, et la CSP reste stricte. #}
+    <svg class="icon-sprite" aria-hidden="true" focusable="false">
+        <symbol id="icon-cake" viewBox="0 0 24 24">
+            <path d="M12 2.5c.7.8 1.2 1.5 1.2 2.2a1.2 1.2 0 1 1-2.4 0c0-.7.5-1.4 1.2-2.2Z"/>
+            <path d="M12 7v3"/>
+            <path d="M5 20v-5.2c0-1.6 1.3-2.8 2.9-2.8h8.2c1.6 0 2.9 1.2 2.9 2.8V20"/>
+            <path d="M3.5 20h17"/>
+            <path d="M5 15.6c1.2 0 1.2 1.4 2.3 1.4s1.2-1.4 2.4-1.4 1.2 1.4 2.3 1.4 1.2-1.4 2.3-1.4 1.2 1.4 2.4 1.4 1.2-1.4 2.3-1.4"/>
+        </symbol>
+        <symbol id="icon-bag" viewBox="0 0 24 24">
+            <path d="M6 8h12l1 12H5L6 8Z"/>
+            <path d="M9 10V7a3 3 0 0 1 6 0v3"/>
+        </symbol>
+        <symbol id="icon-receipt" viewBox="0 0 24 24">
+            <path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21V3Z"/>
+            <path d="M9.5 8h5"/>
+            <path d="M9.5 12h5"/>
+        </symbol>
+        <symbol id="icon-logout" viewBox="0 0 24 24">
+            <path d="M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/>
+            <path d="M10 8l-4 4 4 4"/>
+            <path d="M6 12h9"/>
+        </symbol>
+    </svg>
+
     <header class="shop-header">
         <a class="brand" href="{{ user_url }}products" aria-label="VANILA, catalogue">
             <span class="brand-mark" aria-hidden="true">V</span>
@@ -18,18 +43,47 @@
         </a>
 
         <nav class="shop-nav" aria-label="Navigation client">
-            <a href="{{ user_url }}products">Nos créations</a>
-            <a href="{{ user_url }}panier">
-                Voir ma commande{% if cartCount %} <span class="badge badge-neutral">{{ cartCount }}</span>{% endif %}
+            <a
+                class="shop-nav-link {% if nav == 'catalogue' %}is-current{% endif %}"
+                href="{{ user_url }}products"
+                {% if nav == 'catalogue' %}aria-current="page"{% endif %}
+            >
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-cake"></use></svg>
+                <span>Nos créations</span>
             </a>
-            <a href="{{ user_url }}commandes">Mes commandes</a>
+
+            <a
+                class="shop-nav-link {% if nav == 'panier' %}is-current{% endif %}"
+                href="{{ user_url }}panier"
+                {% if nav == 'panier' %}aria-current="page"{% endif %}
+            >
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-bag"></use></svg>
+                <span>Ma commande</span>
+                {% if cartCount %}
+                    <span class="nav-count" aria-label="{{ cartCount }} article(s)">{{ cartCount }}</span>
+                {% endif %}
+            </a>
+
+            <a
+                class="shop-nav-link {% if nav == 'commandes' %}is-current{% endif %}"
+                href="{{ user_url }}commandes"
+                {% if nav == 'commandes' %}aria-current="page"{% endif %}
+            >
+                <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-receipt"></use></svg>
+                <span>Mes commandes</span>
+            </a>
         </nav>
 
         <div class="shop-account">
-            <span class="text-muted">{{ customer.name|default('Client') }}</span>
+            <span class="shop-avatar" aria-hidden="true">{{ customer.initial|default('C') }}</span>
+            <span class="shop-account-name">{{ customer.name|default('Client') }}</span>
+
             <form method="post" action="{{ user_url }}deconnexion">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="btn btn-secondary btn-sm" type="submit">Se déconnecter</button>
+                <button class="btn btn-secondary btn-sm shop-logout" type="submit">
+                    <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-logout"></use></svg>
+                    <span>Se déconnecter</span>
+                </button>
             </form>
         </div>
     </header>

@@ -7,7 +7,10 @@
         <h1>Mes commandes</h1>
         <p>{{ orders|length }} commande(s) à votre nom.</p>
     </div>
-    <a class="btn btn-primary" href="{{ user_url }}commander">Passer une commande</a>
+    <a class="btn btn-primary btn-icon" href="{{ user_url }}panier">
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-bag"></use></svg>
+        <span>Ma commande</span>
+    </a>
 </div>
 
 {% if message %}
