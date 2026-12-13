@@ -54,7 +54,16 @@
 <section class="product-grid">
     {% for product in products %}
         <article class="card product-card">
-            <div class="product-image" aria-label="Image du produit">◇</div>
+            {% if product.photo %}
+                <img
+                    class="product-image"
+                    src="{{ base_url }}products/{{ product.id }}/photo"
+                    alt="Photo de {{ product.name }}"
+                    loading="lazy"
+                >
+            {% else %}
+                <div class="product-image is-empty" aria-hidden="true">◇</div>
+            {% endif %}
 
             <div class="card-body">
                 <span class="badge badge-neutral">{{ product.category }}</span>

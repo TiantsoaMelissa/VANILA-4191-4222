@@ -7,10 +7,12 @@
  * @var \App\Utils\Config $config
  */
 
+use App\Controller\AuditLogController;
 use App\Controller\HomeController;
 use App\Controller\PostController;
 use App\Controller\VanilaController;
 use App\Controller\CustomerAuthController;
+use App\Middleware\AdminMiddleware;
 use App\Middleware\SecurityHeadersMiddleware;
 use App\Utils\DatabaseFactory;
 use flight\net\Router;
@@ -52,6 +54,7 @@ $router->group('', function (Router $router) use ($config) {
     $router->post('/products/@id:[0-9]+', [VanilaController::class, 'updateProduct']);
     $router->post('/products/@id:[0-9]+/delete', [VanilaController::class, 'deleteProduct']);
 
+    $router->get('/products/@id:[0-9]+/photo', [VanilaController::class, 'productPhoto']);
     $router->get('/products/@id:[0-9]+', [VanilaController::class, 'productDetail']);
 
     // Catégories
@@ -69,6 +72,7 @@ $router->group('', function (Router $router) use ($config) {
     $router->get('/orders/@id:[0-9]+', [VanilaController::class, 'orderDetail']);
     $router->post('/orders', [VanilaController::class, 'createOrder']);
     $router->post('/orders/cancel', [VanilaController::class, 'cancelOrder']);
+    $router->post('/orders/@id:[0-9]+/status', [VanilaController::class, 'updateOrderStatus']);
 
     // Tableau de bord et profil
     $router->get('/dashboard', [VanilaController::class, 'dashboard']);
@@ -77,6 +81,15 @@ $router->group('', function (Router $router) use ($config) {
     // Utilisateurs
     $router->get('/users', [VanilaController::class, 'users']);
     $router->get('/users/new', [VanilaController::class, 'userForm']);
+    $router->post('/users/@id:[0-9]+/role', [VanilaController::class, 'updateUserRole']);
+
+    // Administration — réservée aux administrateurs (AdminMiddleware).
+    // Le journal vit en base : sans base de données, la page n'existe pas.
+    if (DatabaseFactory::isEnabled($config)) {
+        $router->group('/admin', function (Router $router) {
+            $router->get('/journal', [AuditLogController::class, 'index']);
+        }, [AdminMiddleware::class]);
+    }
 
     // Erreurs
     $router->get('/403', [VanilaController::class, 'forbidden']);

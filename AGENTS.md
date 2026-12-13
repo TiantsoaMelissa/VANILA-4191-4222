@@ -157,6 +157,7 @@ Unmapped env vars are ignored. Never put `$_ENV[...]` expressions in `config.php
 | Command | Purpose |
 |---------|---------|
 | `php runway migrate` | Apply pending migrations for the active driver (`.sql` or `.mysql.sql`) |
+| `php runway user:create` | Create a staff user in `users` (identifier, phone, role, hidden password prompt) |
 | `php runway --help` | List commands that **exist** |
 | `php runway config:get` / `config:set` | File config (literals) |
 

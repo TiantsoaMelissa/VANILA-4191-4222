@@ -39,6 +39,8 @@ class SecurityHeadersMiddleware
         $csp = "default-src 'self'; "
             . "script-src 'self' 'nonce-{$nonce}' 'strict-dynamic'; "
             . "style-src {$styleSrc}; "
+            // Polices auto-hébergées sous public/assets/fonts/ — aucun CDN tiers
+            . "font-src 'self'; "
             . "img-src 'self' data:;";
 
         $response = $this->app->response();

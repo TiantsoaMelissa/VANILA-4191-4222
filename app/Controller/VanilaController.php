@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Model\Category;
+use App\Utils\AuditLogger;
+use App\Utils\CurrentUser;
+use App\Utils\OrderStatus;
+use App\Utils\Permissions;
+use App\Utils\SmoothChart;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\net\UploadedFile;
@@ -24,14 +29,67 @@ class VanilaController
     /** @var Session|null */
     private $session;
 
+    /** @var CurrentUser */
+    private $currentUser;
+
+    /** @var AuditLogger|null */
+    private $auditLogger;
+
     public function __construct(
         Engine $app,
         ?SimplePdo $db = null,
-        ?Session $session = null
+        ?Session $session = null,
+        ?CurrentUser $currentUser = null,
+        ?AuditLogger $auditLogger = null
     ) {
         $this->app = $app;
         $this->db = $db;
         $this->session = $session;
+        $this->currentUser = $currentUser ?? new CurrentUser($session);
+        $this->auditLogger = $auditLogger;
+    }
+
+    /*
+     * JOURNAL DES ACTIONS SENSIBLES
+     */
+
+    /**
+     * Enregistre une action sensible si le journal est disponible.
+     *
+     * @param array<string,mixed> $details Contexte non sensible
+     * @param array{type:string,id:int|null,label:string|null}|null $actor
+     */
+    private function audit(
+        string $action,
+        ?string $targetType = null,
+        ?int $targetId = null,
+        array $details = [],
+        ?array $actor = null
+    ): void {
+        if ($this->auditLogger === null) {
+            return;
+        }
+
+        $this->auditLogger->log(
+            $action,
+            $actor ?? $this->currentUser->actor(),
+            $targetType,
+            $targetId,
+            $details,
+            $this->clientIp()
+        );
+    }
+
+    /** Adresse IP de l'appelant, ou null hors contexte HTTP (tests, CLI). */
+    private function clientIp(): ?string
+    {
+        try {
+            $ip = $this->app->request()->ip;
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        return $ip === '' ? null : $ip;
     }
 
     /*
@@ -155,6 +213,73 @@ class VanilaController
     }
 
     /**
+     * Historique des changements de statut d'une commande, du plus récent au
+     * plus ancien.
+     *
+     * @return array<int,array<string,string>>
+     */
+    private function orderStatusHistory(int $orderId): array
+    {
+        $rows = $this->database()->fetchAll(
+            'SELECT old_status, new_status, changed_by_type, changed_by_id,
+                    changed_by_label, comment, created_at
+             FROM order_status_history
+             WHERE order_id = ?
+             ORDER BY created_at DESC, id DESC',
+            [$orderId]
+        );
+
+        $actorNames = [
+            AuditLogger::ACTOR_USER => 'Personnel',
+            AuditLogger::ACTOR_CUSTOMER => 'Client',
+            AuditLogger::ACTOR_ANONYMOUS => 'Visiteur anonyme',
+            AuditLogger::ACTOR_SYSTEM => 'Système',
+        ];
+
+        $history = [];
+
+        foreach ($rows as $row) {
+            $data = $this->getRowData($row);
+
+            $actorType = (string) ($data['changed_by_type'] ?? AuditLogger::ACTOR_SYSTEM);
+            $actorLabel = (string) ($data['changed_by_label'] ?? '');
+            $actor = $actorNames[$actorType] ?? $actorType;
+
+            if ($actorLabel !== '') {
+                $actor .= ' · ' . $actorLabel;
+            } elseif (isset($data['changed_by_id']) && $data['changed_by_id'] !== null) {
+                $actor .= ' #' . (int) $data['changed_by_id'];
+            }
+
+            $oldStatus = (string) ($data['old_status'] ?? '');
+
+            $history[] = [
+                'old_status' => $oldStatus === '' ? '—' : OrderStatus::label($oldStatus),
+                'new_status' => OrderStatus::label((string) ($data['new_status'] ?? '')),
+                'actor' => $actor,
+                'comment' => (string) ($data['comment'] ?? ''),
+                'created_at' => $this->formatDateTime($data['created_at'] ?? null),
+            ];
+        }
+
+        return $history;
+    }
+
+    /**
+     * @param mixed $value
+     */
+    private function formatDateTime($value): string
+    {
+        if (!is_string($value) || $value === '') {
+            return '';
+        }
+
+        $timestamp = strtotime($value);
+
+        return $timestamp === false ? '' : date('d/m/Y H:i', $timestamp);
+    }
+
+    /**
      * @param mixed $value
      */
     private function formatDate($value): string
@@ -176,9 +301,104 @@ class VanilaController
      * AUTHENTIFICATION
      */
 
+    /**
+     * Connexion du personnel (GET affiche le formulaire, POST l'authentifie).
+     *
+     * Chaque échec est inscrit au journal des actions sensibles, sans jamais
+     * enregistrer le mot de passe saisi.
+     */
     public function login(): void
     {
-        $this->renderAuth('auth/login', 'Connexion');
+        $request = $this->app->request();
+
+        if (strtoupper((string) $request->method) !== 'POST') {
+            $this->renderStaffLogin(null);
+            return;
+        }
+
+        $data = $request->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $username = trim((string) ($data['username'] ?? ''));
+        $password = (string) ($data['password'] ?? '');
+
+        $user = null;
+
+        if ($username !== '' && $password !== '' && $this->db !== null) {
+            $user = $this->database()->fetchRow(
+                'SELECT id, username, password_hash, role
+                 FROM users
+                 WHERE username = ? OR telephone = ?',
+                [$username, $username]
+            );
+        }
+
+        $userData = $user !== null ? $this->getRowData($user) : [];
+        $hash = $userData['password_hash'] ?? null;
+
+        if (!is_string($hash) || !password_verify($password, $hash)) {
+            $userId = isset($userData['id']) ? (int) $userData['id'] : null;
+
+            $this->audit(
+                AuditLogger::ACTION_LOGIN_FAILED,
+                'users',
+                $userId,
+                [
+                    'portail' => 'personnel',
+                    'identifiant' => $username,
+                    'raison' => $user === null
+                        ? 'identifiant inconnu'
+                        : 'mot de passe invalide',
+                ],
+                $user === null
+                    ? [
+                        'type' => AuditLogger::ACTOR_ANONYMOUS,
+                        'id' => null,
+                        'label' => null,
+                    ]
+                    : [
+                        'type' => AuditLogger::ACTOR_USER,
+                        'id' => $userId,
+                        'label' => isset($userData['username'])
+                            ? (string) $userData['username']
+                            : null,
+                    ]
+            );
+
+            $this->renderStaffLogin('Identifiant ou mot de passe incorrect.');
+            return;
+        }
+
+        if ($this->session === null) {
+            $this->app->halt(500, 'Session indisponible.');
+            return;
+        }
+
+        $role = isset($userData['role']) ? strtoupper((string) $userData['role']) : '';
+
+        if (!CurrentUser::isKnownRole($role)) {
+            $role = CurrentUser::ROLE_UTILISATEUR;
+        }
+
+        $this->session->regenerate(true);
+        $this->session->set('user_id', (int) ($userData['id'] ?? 0));
+        $this->session->set('user_username', (string) ($userData['username'] ?? ''));
+        $this->session->set('user_role', $role);
+
+        $this->app->redirect('/dashboard');
+    }
+
+    private function renderStaffLogin(?string $error): void
+    {
+        $this->app->render('auth/staff-login', [
+            'title' => 'Connexion',
+            'csrf_token' => $this->csrfToken(),
+            'error' => $error,
+        ]);
     }
 
     public function register(): void
@@ -193,6 +413,13 @@ class VanilaController
 
     public function logout(): void
     {
+        if ($this->session !== null) {
+            $this->session->delete('user_id');
+            $this->session->delete('user_username');
+            $this->session->delete('user_role');
+            $this->session->regenerate(true);
+        }
+
         $this->app->redirect('/login');
     }
 
@@ -202,6 +429,12 @@ class VanilaController
 
     public function dashboard(): void
     {
+        $series = [4, 6, 5, 8, 7, 10, 9];
+        $days = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+
+        $chart = SmoothChart::build($series);
+        $chart['labels'] = $days;
+
         $this->render('dashboard', 'Tableau de bord', [
             'stats' => [
                 ['label' => 'Clients', 'value' => '128', 'icon' => 'users'],
@@ -209,6 +442,7 @@ class VanilaController
                 ['label' => 'En attente', 'value' => '8', 'icon' => 'clock'],
                 ['label' => 'Chiffre d\'affaires', 'value' => '3 840 000 Ar', 'icon' => 'money'],
             ],
+            'chart' => $chart,
             'demoData' => true,
         ]);
     }
@@ -612,7 +846,7 @@ class VanilaController
         }
 
         $client = $this->database()->fetchRow(
-            'SELECT id FROM customers WHERE id = ?',
+            'SELECT id, username, telephone FROM customers WHERE id = ?',
             [$id]
         );
 
@@ -634,9 +868,22 @@ class VanilaController
             return;
         }
 
+        $clientData = $this->getRowData($client);
+
         $this->database()->runQuery(
             'DELETE FROM customers WHERE id = ?',
             [$id]
+        );
+
+        $this->audit(
+            AuditLogger::ACTION_HARD_DELETE,
+            'customers',
+            $id,
+            [
+                'entite' => 'client',
+                'nom_utilisateur' => (string) ($clientData['username'] ?? ''),
+                'telephone' => (string) ($clientData['telephone'] ?? ''),
+            ]
         );
 
         $this->app->redirect('/clients');
@@ -761,7 +1008,7 @@ if ($countRow !== null) {
             'category' => $data['category'] ?? '',
             'price' => number_format((float) ($data['price'] ?? 0), 0, ',', ' ') . ' Ar',
             'available' => (bool) ($data['available'] ?? false),
-            'photo' => !empty($data['photo']) ? '/products/' . (int) ($data['id'] ?? 0) . '/photo' : null,
+            'photo' => !empty($data['photo']),
         ];
     }
 
@@ -865,7 +1112,7 @@ if ($countRow !== null) {
             'price' => number_format((float) ($data['price'] ?? 0), 0, ',', ' ') . ' Ar',
             'quantity' => $data['quantity'] ?? 0,
             'available' => (bool) ($data['available'] ?? false),
-            'photo' => !empty($data['photo']) ? '/products/' . $id . '/photo' : null,
+            'photo' => !empty($data['photo']),
         ];
 
         $this->render('products/show', 'Détail du produit', [
@@ -1147,7 +1394,7 @@ if ($countRow !== null) {
         }
 
         $product = $this->database()->fetchRow(
-            'SELECT id FROM products WHERE id = ? AND deleted_at IS NULL',
+            'SELECT id, name FROM products WHERE id = ? AND deleted_at IS NULL',
             [$id]
         );
 
@@ -1156,9 +1403,21 @@ if ($countRow !== null) {
             return;
         }
 
+        $productData = $this->getRowData($product);
+
         $this->database()->runQuery(
             'UPDATE products SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?',
             [$id]
+        );
+
+        $this->audit(
+            AuditLogger::ACTION_SOFT_DELETE,
+            'products',
+            $id,
+            [
+                'entite' => 'produit',
+                'nom' => (string) ($productData['name'] ?? ''),
+            ]
         );
 
         $this->app->redirect('/products');
@@ -1179,6 +1438,7 @@ if ($countRow !== null) {
 
         $this->render('categories/index', 'Catégories', [
             'categories' => $categories,
+            'csrf_token' => $this->csrfToken(),
             'demoData' => false,
         ]);
     }
@@ -1314,9 +1574,38 @@ if ($countRow !== null) {
     {
         $id = (int) $id;
 
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        $category = $this->database()->fetchRow(
+            'SELECT id, name FROM categories WHERE id = ?',
+            [$id]
+        );
+
+        if ($category === null) {
+            $this->app->halt(404, 'Catégorie introuvable.');
+            return;
+        }
+
+        $categoryData = $this->getRowData($category);
+
         $this->database()->runQuery(
             'DELETE FROM categories WHERE id = ?',
             [$id]
+        );
+
+        $this->audit(
+            AuditLogger::ACTION_HARD_DELETE,
+            'categories',
+            $id,
+            [
+                'entite' => 'categorie',
+                'nom' => (string) ($categoryData['name'] ?? ''),
+            ]
         );
 
         $this->app->redirect('/categories');
@@ -1347,16 +1636,6 @@ public function orders(): void
 
     $orders = [];
 
-    $statusLabels = [
-        'EN_ATTENTE_PAIEMENT' => 'En attente de paiement',
-        'EN_ATTENTE_CONFIRMATION' => 'En attente de confirmation',
-        'CONFIRMEE' => 'Confirmée',
-        'EN_PREPARATION' => 'En préparation',
-        'PRETE' => 'Prête',
-        'TERMINEE' => 'Terminée',
-        'ANNULEE' => 'Annulée',
-    ];
-
     foreach ($rows as $row) {
         $data = $this->getRowData($row);
 
@@ -1367,7 +1646,7 @@ public function orders(): void
             'order_date' => $this->formatDate($data['order_date'] ?? null),
             'pickup' => $this->formatDate($data['reception_date'] ?? null),
             'total' => number_format((int) $data['total_price'], 0, ',', ' ') . ' Ar',
-            'status' => $statusLabels[$data['status']] ?? $data['status'],
+            'status' => OrderStatus::label((string) ($data['status'] ?? '')),
         ];
     }
 
@@ -1395,7 +1674,64 @@ public function cancelOrder(): void
         return;
     }
 
+    $comment = trim((string) ($data['comment'] ?? ''));
+
+    $this->applyOrderStatusChange(
+        $orderId,
+        OrderStatus::ANNULEE,
+        $comment === '' ? null : $comment,
+        '/orders'
+    );
+}
+
+/**
+ * Change le statut d'une commande depuis son détail.
+ *
+ * La transition demandée est validée côté serveur contre OrderStatus.
+ */
+public function updateOrderStatus(string $id): void
+{
+    $orderId = (int) $id;
+
+    $data = $this->app->request()->data->getData();
+
+    if (!$this->checkCsrf($data)) {
+        $this->app->halt(403, 'Jeton de sécurité invalide.');
+        return;
+    }
+
+    $newStatus = strtoupper(trim((string) ($data['status'] ?? '')));
+
+    if (!OrderStatus::exists($newStatus)) {
+        $this->app->halt(400, 'Statut inconnu.');
+        return;
+    }
+
+    $comment = trim((string) ($data['comment'] ?? ''));
+
+    $this->applyOrderStatusChange(
+        $orderId,
+        $newStatus,
+        $comment === '' ? null : $comment,
+        '/orders/' . $orderId
+    );
+}
+
+/**
+ * Applique un changement de statut : contrôle de la transition, remise en
+ * stock à l'annulation, écriture de l'historique et du journal d'audit.
+ *
+ * Tout se joue dans une seule transition SQL : si l'historique ne peut pas
+ * être écrit, le statut n'est pas modifié non plus.
+ */
+private function applyOrderStatusChange(
+    int $orderId,
+    string $newStatus,
+    ?string $comment,
+    string $redirectTo
+): void {
     $db = $this->database();
+    $oldStatus = '';
 
     try {
         $db->beginTransaction();
@@ -1410,57 +1746,99 @@ public function cancelOrder(): void
         }
 
         $orderData = $this->getRowData($order);
+        $oldStatus = strtoupper((string) ($orderData['status'] ?? ''));
 
-        if (($orderData['status'] ?? '') === 'ANNULEE') {
-            throw new \InvalidArgumentException('Cette commande est déjà annulée.');
-        }
-
-        $lines = $db->fetchAll(
-            'SELECT product_id, quantity
-             FROM order_lines
-             WHERE order_id = ?',
-            [$orderId]
-        );
-
-        foreach ($lines as $line) {
-            $lineData = $this->getRowData($line);
-
-            $db->runQuery(
-                'UPDATE products
-                 SET quantity = quantity + ?
-                 WHERE id = ?',
-                [
-                    (int) $lineData['quantity'],
-                    (int) $lineData['product_id'],
-                ]
+        if ($oldStatus === $newStatus) {
+            throw new \InvalidArgumentException(
+                'Cette commande est déjà « ' . OrderStatus::label($newStatus) . ' ».'
             );
         }
 
+        if (!OrderStatus::canTransition($oldStatus, $newStatus)) {
+            throw new \InvalidArgumentException(
+                'Transition refusée : « ' . OrderStatus::label($oldStatus)
+                . ' » ne peut pas devenir « ' . OrderStatus::label($newStatus) . ' ».'
+            );
+        }
+
+        // L'annulation remet les quantités réservées en stock.
+        if ($newStatus === OrderStatus::ANNULEE) {
+            $lines = $db->fetchAll(
+                'SELECT product_id, quantity
+                 FROM order_lines
+                 WHERE order_id = ?',
+                [$orderId]
+            );
+
+            foreach ($lines as $line) {
+                $lineData = $this->getRowData($line);
+
+                $db->runQuery(
+                    'UPDATE products
+                     SET quantity = quantity + ?
+                     WHERE id = ?',
+                    [
+                        (int) $lineData['quantity'],
+                        (int) $lineData['product_id'],
+                    ]
+                );
+            }
+        }
+
         $db->runQuery(
-            "UPDATE orders SET status = 'ANNULEE' WHERE id = ?",
-            [$orderId]
+            'UPDATE orders SET status = ? WHERE id = ?',
+            [$newStatus, $orderId]
+        );
+
+        $actor = $this->currentUser->actor();
+
+        $db->runQuery(
+            'INSERT INTO order_status_history
+                (order_id, old_status, new_status, changed_by_type, changed_by_id, changed_by_label, comment, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+                $orderId,
+                $oldStatus,
+                $newStatus,
+                $actor['type'],
+                $actor['id'],
+                $actor['label'],
+                $comment,
+                date('Y-m-d H:i:s'),
+            ]
         );
 
         $db->commit();
-
-        $this->app->redirect('/orders');
-
     } catch (\InvalidArgumentException $e) {
         if ($db->inTransaction()) {
             $db->rollBack();
         }
 
         $this->app->halt(400, $e->getMessage());
-
+        return;
     } catch (\Throwable $e) {
         if ($db->inTransaction()) {
             $db->rollBack();
         }
 
-        error_log('Erreur annulation commande : ' . $e->getMessage());
+        error_log('Erreur changement de statut de commande : ' . $e->getMessage());
 
-        $this->app->halt(500, 'Une erreur est survenue lors de l’annulation.');
+        $this->app->halt(500, 'Une erreur est survenue lors du changement de statut.');
+        return;
     }
+
+    $this->audit(
+        AuditLogger::ACTION_ORDER_STATUS_CHANGED,
+        'orders',
+        $orderId,
+        [
+            'ancien_statut' => $oldStatus,
+            'nouveau_statut' => $newStatus,
+            'commentaire' => $comment,
+        ]
+    );
+
+    $this->app->redirect($redirectTo);
 }
 
 
@@ -1644,6 +2022,25 @@ public function createOrder(): void
 
         $orderId = (int) $db->lastInsertId();
 
+        // Première ligne d'historique : la commande naît sans statut précédent.
+        $creator = $this->currentUser->actor();
+
+        $db->runQuery(
+            'INSERT INTO order_status_history
+                (order_id, old_status, new_status, changed_by_type, changed_by_id, changed_by_label, comment, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+                $orderId,
+                null,
+                OrderStatus::EN_ATTENTE_PAIEMENT,
+                $creator['type'],
+                $creator['id'],
+                $creator['label'],
+                'Création de la commande',
+                date('Y-m-d H:i:s'),
+            ]
+        );
+
         foreach ($selectedProducts as $product) {
             $db->runQuery(
                 'INSERT INTO order_lines
@@ -1739,33 +2136,28 @@ public function orderDetail(string $id): void
         ];
     }
 
-    $statuses = [
-        'EN_ATTENTE_PAIEMENT' => 'En attente de paiement',
-        'EN_ATTENTE_CONFIRMATION' => 'En attente de confirmation',
-        'CONFIRMEE' => 'Confirmée',
-        'EN_PREPARATION' => 'En préparation',
-        'PRETE' => 'Prête',
-        'TERMINEE' => 'Terminée',
-        'ANNULEE' => 'Annulée',
-    ];
-
-    $status = $data['status'] ?? '';
+    $status = strtoupper((string) ($data['status'] ?? ''));
     $receptionType = $data['reception_type'] ?? '';
 
     $this->render('orders/show', 'Détail de la commande', [
         'order' => [
+            'id' => $id,
             'number' => 'VNL-' . str_pad((string) $id, 4, '0', STR_PAD_LEFT),
             'client' => $data['username'] ?? '',
             'phone' => $data['telephone'] ?? '',
-            'order_date' => date('d/m/Y H:i', strtotime($data['order_date'])),
-            'pickup' => date('d/m/Y H:i', strtotime($data['reception_date'])),
+            'order_date' => $this->formatDateTime($data['order_date'] ?? null),
+            'pickup' => $this->formatDateTime($data['reception_date'] ?? null),
             'reception_type' => $receptionType,
             'delivery_address' => $data['delivery_address'] ?? '',
             'delivery_phone' => $data['delivery_phone'] ?? '',
             'delivery_instructions' => $data['delivery_instructions'] ?? '',
-            'status' => $statuses[$status] ?? $status,
+            'status_key' => $status,
+            'status' => OrderStatus::label($status),
+            'is_final' => OrderStatus::isFinal($status),
         ],
         'lines' => $lines,
+        'transitions' => OrderStatus::allowedTransitionsWithLabels($status),
+        'history' => $this->orderStatusHistory($id),
         'csrf_token' => $this->csrfToken(),
         'demoData' => false,
     ]);
@@ -1788,14 +2180,109 @@ public function orderDetail(string $id): void
 
     public function users(): void
     {
+        $users = [];
+
+        if ($this->db !== null) {
+            $rows = $this->database()->fetchAll(
+                'SELECT id, username, telephone, role FROM users ORDER BY username ASC'
+            );
+
+            $roleLabels = CurrentUser::roleLabels();
+
+            foreach ($rows as $row) {
+                $data = $this->getRowData($row);
+                $role = strtoupper((string) ($data['role'] ?? ''));
+
+                $users[] = [
+                    'id' => (int) ($data['id'] ?? 0),
+                    'name' => (string) ($data['username'] ?? ''),
+                    'telephone' => (string) ($data['telephone'] ?? ''),
+                    'role' => $role,
+                    'role_label' => $roleLabels[$role] ?? $role,
+                ];
+            }
+        }
+
         $this->render('users/index', 'Utilisateurs', [
-            'users' => [
-                ['name' => 'Hery Rakoto', 'email' => 'hery@vanila.mg', 'role' => 'Gestionnaire', 'active' => true],
-                ['name' => 'Lova Rabe', 'email' => 'lova@vanila.mg', 'role' => 'Utilisateur', 'active' => true],
-                ['name' => 'Mia Razafy', 'email' => 'mia@vanila.mg', 'role' => 'Administrateur', 'active' => true],
-            ],
-            'demoData' => true,
+            'users' => $users,
+            'roles' => CurrentUser::roleLabels(),
+            'currentUserId' => $this->currentUser->id(),
+            'csrf_token' => $this->csrfToken(),
+            'demoData' => false,
         ]);
+    }
+
+    /**
+     * Change le rôle d'un membre du personnel.
+     *
+     * Réservé aux administrateurs ; chaque changement est inscrit au journal.
+     */
+    public function updateUserRole(string $id): void
+    {
+        $id = (int) $id;
+
+        $data = $this->app->request()->data->getData();
+
+        if (!$this->checkCsrf($data)) {
+            $this->app->halt(403, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        if (!$this->currentUser->isAdmin()) {
+            $this->app->halt(403, 'Seul un administrateur peut changer un rôle.');
+            return;
+        }
+
+        $newRole = strtoupper(trim((string) ($data['role'] ?? '')));
+
+        if (!CurrentUser::isKnownRole($newRole)) {
+            $this->app->halt(400, 'Rôle inconnu.');
+            return;
+        }
+
+        if ($this->currentUser->id() === $id) {
+            $this->app->halt(
+                409,
+                'Vous ne pouvez pas modifier votre propre rôle.'
+            );
+            return;
+        }
+
+        $user = $this->database()->fetchRow(
+            'SELECT id, username, role FROM users WHERE id = ?',
+            [$id]
+        );
+
+        if ($user === null) {
+            $this->app->halt(404, 'Utilisateur introuvable.');
+            return;
+        }
+
+        $userData = $this->getRowData($user);
+        $oldRole = strtoupper((string) ($userData['role'] ?? ''));
+
+        if ($oldRole === $newRole) {
+            $this->app->redirect('/users');
+            return;
+        }
+
+        $this->database()->runQuery(
+            'UPDATE users SET role = ? WHERE id = ?',
+            [$newRole, $id]
+        );
+
+        $this->audit(
+            AuditLogger::ACTION_ROLE_CHANGED,
+            'users',
+            $id,
+            [
+                'nom_utilisateur' => (string) ($userData['username'] ?? ''),
+                'ancien_role' => $oldRole,
+                'nouveau_role' => $newRole,
+            ]
+        );
+
+        $this->app->redirect('/users');
     }
 
     public function userForm(): void
@@ -1846,9 +2333,13 @@ public function orderDetail(string $id): void
      */
     private function render(string $template, string $title, array $data): void
     {
+        // Rôle réel du personnel connecté ; sinon on conserve le rôle de
+        // démonstration des pages non encore protégées par une authentification.
+        $roleKey = $this->currentUser->roleKey() ?? 'gestionnaire';
+
         $data['title'] = $title;
-        $data['role'] = 'Gestionnaire';
-        $data['permissions'] = $this->permissions('gestionnaire');
+        $data['role'] = $this->currentUser->roleLabel() ?? 'Gestionnaire';
+        $data['permissions'] = $this->permissions($roleKey);
 
         $this->app->render($template, $data);
     }
@@ -1865,34 +2356,6 @@ public function orderDetail(string $id): void
      */
     private function permissions(string $role): array
     {
-        $permissions = [
-            'manage_clients' => false,
-            'delete_clients' => false,
-            'manage_products' => false,
-            'manage_categories' => false,
-            'manage_orders' => false,
-            'view_dashboard' => false,
-            'manage_users' => false,
-        ];
-
-        if ($role === 'gestionnaire' || $role === 'administrateur') {
-            $permissions['manage_clients'] = true;
-            $permissions['delete_clients'] = true;
-            $permissions['manage_products'] = true;
-            $permissions['manage_categories'] = true;
-            $permissions['manage_orders'] = true;
-            $permissions['view_dashboard'] = true;
-        }
-
-        if ($role === 'administrateur') {
-            $permissions['manage_users'] = true;
-        }
-
-        if ($role === 'utilisateur') {
-            $permissions['manage_clients'] = true;
-            $permissions['manage_orders'] = true;
-        }
-
-        return $permissions;
+        return Permissions::forRole($role);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Utils\AuditLogger;
 use flight\Engine;
 use flight\Session;
 use flight\database\SimplePdo;
@@ -13,12 +14,51 @@ class CustomerAuthController
     private Engine $app;
     private SimplePdo $db;
     private Session $session;
+    private ?AuditLogger $auditLogger;
 
-    public function __construct(Engine $app, SimplePdo $db, Session $session)
-    {
+    public function __construct(
+        Engine $app,
+        SimplePdo $db,
+        Session $session,
+        ?AuditLogger $auditLogger = null
+    ) {
         $this->app = $app;
         $this->db = $db;
         $this->session = $session;
+        $this->auditLogger = $auditLogger;
+    }
+
+    /**
+     * Inscrit une tentative de connexion client échouée au journal.
+     *
+     * Le mot de passe saisi n'est jamais transmis au journal.
+     *
+     * @param array<string,mixed> $details
+     */
+    private function auditFailedLogin(?int $customerId, string $telephone, string $reason, array $details = []): void
+    {
+        if ($this->auditLogger === null) {
+            return;
+        }
+
+        $actor = $customerId === null
+            ? ['type' => AuditLogger::ACTOR_ANONYMOUS, 'id' => null, 'label' => null]
+            : ['type' => AuditLogger::ACTOR_CUSTOMER, 'id' => $customerId, 'label' => null];
+
+        $ip = $this->app->request()->ip;
+
+        $this->auditLogger->log(
+            AuditLogger::ACTION_LOGIN_FAILED,
+            $actor,
+            'customers',
+            $customerId,
+            array_merge([
+                'portail' => 'client',
+                'telephone' => $telephone,
+                'raison' => $reason,
+            ], $details),
+            $ip === '' ? null : $ip
+        );
     }
 
     private function csrfToken(): string
@@ -229,6 +269,14 @@ class CustomerAuthController
         $hash = $customerData['password_hash'] ?? null;
 
         if (!is_string($hash) || !password_verify($password, $hash)) {
+            $failedId = isset($customerData['id']) ? (int) $customerData['id'] : null;
+
+            $this->auditFailedLogin(
+                $failedId,
+                $telephone,
+                $customer === null ? 'téléphone inconnu' : 'mot de passe invalide'
+            );
+
             $this->app->render('auth/login', [
                 'csrf_token' => $this->csrfToken(),
                 'error' => 'Numéro de téléphone ou mot de passe incorrect.',
@@ -238,6 +286,12 @@ class CustomerAuthController
         }
 
         if ((int) ($customerData['email_verified'] ?? 0) !== 1) {
+            $this->auditFailedLogin(
+                isset($customerData['id']) ? (int) $customerData['id'] : null,
+                $telephone,
+                'adresse e-mail non vérifiée'
+            );
+
             $this->app->render('auth/login', [
                 'csrf_token' => $this->csrfToken(),
                 'error' => 'Veuillez vérifier votre adresse e-mail avant de vous connecter.',

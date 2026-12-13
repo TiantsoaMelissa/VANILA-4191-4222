@@ -9,11 +9,6 @@
 
     <div class="actions">
         <a class="btn btn-secondary" href="{{ base_url }}orders">Retour</a>
-
-        {% if permissions.manage_orders %}
-            <button class="btn btn-primary" type="button" data-toast="Modification disponible prochainement">Modifier</button>
-            <button class="btn btn-danger" type="button" data-confirm="confirm-order-cancel">Annuler</button>
-        {% endif %}
     </div>
 </div>
 
@@ -70,6 +65,38 @@
             {% endif %}
 
         </div>
+
+        {% if permissions.manage_orders %}
+            {% if transitions is empty %}
+                <div class="card-body">
+                    <p class="eyebrow">
+                        Statut final : plus aucun changement n'est autorisé.
+                    </p>
+                </div>
+            {% else %}
+                <form class="card-body" method="post" action="{{ base_url }}orders/{{ order.id }}/status">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                    <div class="field">
+                        <label for="order-status">Nouveau statut</label>
+                        <select id="order-status" name="status" required>
+                            {% for value, label in transitions %}
+                                <option value="{{ value }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label for="order-status-comment">Commentaire (facultatif)</label>
+                        <input id="order-status-comment" name="comment" type="text" maxlength="255">
+                    </div>
+
+                    <div class="form-actions">
+                        <button class="btn btn-primary" type="submit">Changer le statut</button>
+                    </div>
+                </form>
+            {% endif %}
+        {% endif %}
     </section>
 
     <section class="card">
@@ -118,19 +145,44 @@
 
 </div>
 
-<dialog id="confirm-order-cancel" class="modal">
-    <div class="modal-header">
-        <h2>Annuler la commande ?</h2>
-    </div>
+<section class="card">
+    <header class="card-header">
+        <h2>Historique des statuts</h2>
+    </header>
 
-    <div class="modal-body">
-        <p>Cette opération nécessite encore son intégration backend.</p>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Ancien statut</th>
+                    <th>Nouveau statut</th>
+                    <th>Responsable</th>
+                    <th>Commentaire</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for change in history %}
+                    <tr>
+                        <td>{{ change.created_at }}</td>
+                        <td>{{ change.old_status }}</td>
+                        <td><span class="badge badge-neutral">{{ change.new_status }}</span></td>
+                        <td>{{ change.actor }}</td>
+                        <td>{{ change.comment ?: '—' }}</td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="5">
+                            <div class="empty-state">
+                                <strong>Aucun changement de statut</strong>
+                                <span>Le statut initial n'a pas encore été modifié.</span>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
-
-    <div class="modal-footer">
-        <button class="btn btn-secondary" type="button" data-close-dialog>Retour</button>
-<button class="btn btn-danger" type="button" data-close-dialog>Annuler la commande</button>
-    </div>
-</dialog>
+</section>
 
 {% endblock %}

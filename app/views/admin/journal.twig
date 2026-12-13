@@ -1,0 +1,116 @@
+{% extends 'layout.twig' %}
+
+{% block body %}
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Administration</p>
+        <h1>Journal des actions sensibles</h1>
+    </div>
+    <span class="badge badge-neutral">{{ pagination.total }} entrée{{ pagination.total > 1 ? 's' : '' }}</span>
+</div>
+
+<form class="toolbar" method="GET" action="{{ base_url }}admin/journal">
+    <select name="action" aria-label="Filtrer par action">
+        <option value="">Toutes les actions</option>
+        {% for value, label in actions %}
+            <option value="{{ value }}" {{ filters.action == value ? 'selected' : '' }}>{{ label }}</option>
+        {% endfor %}
+    </select>
+
+    <select name="actor" aria-label="Filtrer par utilisateur">
+        <option value="">Tous les utilisateurs</option>
+        {% for option in actors %}
+            <option value="{{ option.value }}" {{ filters.actor == option.value ? 'selected' : '' }}>
+                {{ option.label }}
+            </option>
+        {% endfor %}
+    </select>
+
+    <div class="field">
+        <label class="sr-only" for="journal-date-from">Du</label>
+        <input id="journal-date-from" name="date_from" type="date" value="{{ filters.date_from }}">
+    </div>
+
+    <div class="field">
+        <label class="sr-only" for="journal-date-to">Au</label>
+        <input id="journal-date-to" name="date_to" type="date" value="{{ filters.date_to }}">
+    </div>
+
+    <button type="submit" class="btn btn-primary">Filtrer</button>
+    <a href="{{ base_url }}admin/journal" class="btn btn-secondary">Réinitialiser</a>
+</form>
+
+<section class="card">
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Action</th>
+                    <th>Utilisateur</th>
+                    <th>Cible</th>
+                    <th>Détails</th>
+                    <th>IP</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in entries %}
+                    <tr>
+                        <td>{{ entry.created_at }}</td>
+                        <td><span class="badge badge-neutral">{{ entry.action_label }}</span></td>
+                        <td>{{ entry.actor }}</td>
+                        <td>{{ entry.target ?: '—' }}</td>
+                        <td>
+                            {% if entry.details is empty %}
+                                —
+                            {% else %}
+                                <dl class="journal-details">
+                                    {% for key, value in entry.details %}
+                                        <dt>{{ key|replace({'_': ' '}) }}</dt>
+                                        <dd>{{ value }}</dd>
+                                    {% endfor %}
+                                </dl>
+                            {% endif %}
+                        </td>
+                        <td>{{ entry.ip_address ?: '—' }}</td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="6">
+                            <div class="empty-state">
+                                <strong>Aucune action enregistrée</strong>
+                                <span>Aucune entrée ne correspond à ces filtres.</span>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{% if pagination.totalPages > 1 %}
+    {% set base = base_url ~ 'admin/journal?action=' ~ filters.action|url_encode
+        ~ '&actor=' ~ filters.actor|url_encode
+        ~ '&date_from=' ~ filters.date_from|url_encode
+        ~ '&date_to=' ~ filters.date_to|url_encode %}
+
+    <nav class="pagination" aria-label="Pagination du journal">
+        {% if pagination.currentPage > 1 %}
+            <a href="{{ base }}&page={{ pagination.currentPage - 1 }}">Précédent</a>
+        {% endif %}
+
+        {% for page in 1..pagination.totalPages %}
+            {% if page == pagination.currentPage %}
+                <strong class="active">{{ page }}</strong>
+            {% else %}
+                <a href="{{ base }}&page={{ page }}">{{ page }}</a>
+            {% endif %}
+        {% endfor %}
+
+        {% if pagination.currentPage < pagination.totalPages %}
+            <a href="{{ base }}&page={{ pagination.currentPage + 1 }}">Suivant</a>
+        {% endif %}
+    </nav>
+{% endif %}
+{% endblock %}
