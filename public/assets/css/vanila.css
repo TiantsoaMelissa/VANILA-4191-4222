@@ -310,7 +310,7 @@ tbody tr:last-child td { border-bottom: 0; }
     min-height: 100vh; display: flex; flex-direction: column; justify-content: space-between;
     gap: 20px; padding: 36px 52px 60px; color: var(--white); background: var(--chocolate);
 }
-.auth-illustration { width: min(100%, 400px); height: auto; margin: 0 auto; align-self: center; }
+.auth-illustration { width: min(100%, 400px); height: auto; margin: 0; align-self: flex-start; }
 .auth-brand h1 { max-width: 520px; margin: 14px 0 0; font-size: clamp(2rem, 4vw, 3.6rem); line-height: 1.08; }
 .auth-panel { display: grid; place-items: center; padding: 32px; }
 .auth-card { width: min(470px, 100%); padding: 38px; border-radius: var(--radius-lg); background: var(--cream); box-shadow: var(--nm-raised); }
