@@ -11,6 +11,7 @@ use App\Utils\CurrentUser;
 use App\Utils\DashboardAlerts;
 use App\Utils\OrderStatus;
 use App\Utils\Permissions;
+use App\Utils\ProductPhoto;
 use App\Utils\SmoothChart;
 use App\Utils\UserPreferences;
 use flight\database\SimplePdo;
@@ -199,7 +200,7 @@ class VanilaController
             throw new RuntimeException('Le fichier envoyé n’est pas une image valide.');
         }
 
-        $directory = dirname(__DIR__, 2) . '/storage/product-photos';
+        $directory = ProductPhoto::directory();
 
         if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
             throw new RuntimeException('Impossible de créer le dossier des photos.');
@@ -216,11 +217,11 @@ class VanilaController
 
     private function deleteProductPhoto(?string $filename): void
     {
-        if ($filename === null || !preg_match('/\A[a-f0-9]{32}\.(?:jpg|png|webp)\z/D', $filename)) {
+        if (!ProductPhoto::isValidFilename($filename)) {
             return;
         }
 
-        $path = dirname(__DIR__, 2) . '/storage/product-photos/' . $filename;
+        $path = ProductPhoto::directory() . '/' . $filename;
 
         if (is_file($path)) {
             unlink($path);
@@ -413,7 +414,7 @@ class VanilaController
         $this->session->set('user_username', (string) ($userData['username'] ?? ''));
         $this->session->set('user_role', $role);
 
-        $this->app->redirect('/dashboard');
+        $this->app->redirect('/admin/dashboard');
     }
 
     private function renderStaffLogin(?string $error): void
@@ -431,13 +432,13 @@ class VanilaController
      */
     public function register(): void
     {
-        $this->app->redirect('/inscription');
+        $this->app->redirect('/user/inscription');
     }
 
     /** Le mot de passe oublié est géré par le portail client. */
     public function forgotPassword(): void
     {
-        $this->app->redirect('/mot-de-passe-oublie');
+        $this->app->redirect('/user/mot-de-passe-oublie');
     }
 
     public function logout(): void
@@ -449,7 +450,7 @@ class VanilaController
             $this->session->regenerate(true);
         }
 
-        $this->app->redirect('/login');
+        $this->app->redirect('/admin/login');
     }
 
     /*
@@ -567,7 +568,7 @@ class VanilaController
     {
         $this->render('clients/form', 'Ajouter un client', [
             'client' => null,
-            'formAction' => '/clients',
+            'formAction' => '/admin/clients',
             'csrf_token' => $this->csrfToken(),
             'error' => null,
             'old' => [
@@ -632,7 +633,7 @@ class VanilaController
         if ($error !== null) {
             $this->render('clients/form', 'Ajouter un client', [
                 'client' => null,
-                'formAction' => '/clients',
+                'formAction' => '/admin/clients',
                 'csrf_token' => $this->csrfToken(),
                 'error' => $error,
                 'old' => [
@@ -659,11 +660,11 @@ class VanilaController
                 ]
             );
 
-            $this->app->redirect('/clients');
+            $this->app->redirect('/admin/clients');
         } catch (PDOException $e) {
             $this->render('clients/form', 'Ajouter un client', [
                 'client' => null,
-                'formAction' => '/clients',
+                'formAction' => '/admin/clients',
                 'csrf_token' => $this->csrfToken(),
                 'error' => 'Une erreur est survenue lors de la création du client.',
                 'old' => [
@@ -708,7 +709,7 @@ class VanilaController
 
         $this->render('clients/form', 'Modifier un client', [
             'client' => $client,
-            'formAction' => '/clients/' . $id,
+            'formAction' => '/admin/clients/' . $id,
             'csrf_token' => $this->csrfToken(),
             'error' => null,
             'old' => [],
@@ -781,7 +782,7 @@ class VanilaController
         if ($error !== null) {
             $this->render('clients/form', 'Modifier un client', [
                 'client' => $client,
-                'formAction' => '/clients/' . $id,
+                'formAction' => '/admin/clients/' . $id,
                 'csrf_token' => $this->csrfToken(),
                 'error' => $error,
                 'old' => [
@@ -824,11 +825,11 @@ class VanilaController
                 );
             }
 
-            $this->app->redirect('/clients/' . $id);
+            $this->app->redirect('/admin/clients/' . $id);
         } catch (PDOException $e) {
             $this->render('clients/form', 'Modifier un client', [
                 'client' => $client,
-                'formAction' => '/clients/' . $id,
+                'formAction' => '/admin/clients/' . $id,
                 'csrf_token' => $this->csrfToken(),
                 'error' => 'Une erreur est survenue lors de la modification.',
                 'old' => [
@@ -957,7 +958,7 @@ class VanilaController
             ]
         );
 
-        $this->app->redirect('/clients');
+        $this->app->redirect('/admin/clients');
     }
 
     /*
@@ -1117,46 +1118,18 @@ if ($countRow !== null) {
 }
     public function productPhoto(string $id): void
     {
-        $id = (int) $id;
-        $row = $this->database()->fetchRow(
-            'SELECT photo FROM products WHERE id = ? AND deleted_at IS NULL',
-            [$id]
-        );
+        $photo = (new ProductPhoto($this->database()))->read((int) $id);
 
-        if ($row === null) {
-            $this->app->halt(404, 'Produit introuvable.');
-            return;
-        }
-
-        $data = $this->getRowData($row);
-        $filename = $data['photo'] ?? null;
-
-        if (!is_string($filename) || !preg_match('/\A[a-f0-9]{32}\.(?:jpg|png|webp)\z/D', $filename)) {
-            $this->app->halt(404, 'Photo introuvable.');
-            return;
-        }
-
-        $path = dirname(__DIR__, 2) . '/storage/product-photos/' . $filename;
-        if (!is_file($path)) {
-            $this->app->halt(404, 'Photo introuvable.');
-            return;
-        }
-
-        $finfo = new \finfo(FILEINFO_MIME_TYPE);
-        $mimeType = $finfo->file($path);
-        $allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-        $content = file_get_contents($path);
-
-        if (!is_string($mimeType) || !in_array($mimeType, $allowedTypes, true) || $content === false) {
+        if ($photo === null) {
             $this->app->halt(404, 'Photo introuvable.');
             return;
         }
 
         $response = $this->app->response();
-        $response->header('Content-Type', $mimeType);
+        $response->header('Content-Type', $photo['mime']);
         $response->header('X-Content-Type-Options', 'nosniff');
         $response->header('Cache-Control', 'private, max-age=3600');
-        $response->write($content);
+        $response->write($photo['content']);
     }
 
     public function productDetail(string $id): void
@@ -1204,7 +1177,7 @@ if ($countRow !== null) {
             'Ajouter un produit',
             $this->productFormData(
                 null,
-                '/products',
+                '/admin/products',
                 null,
                 [
                     'name' => '',
@@ -1270,7 +1243,7 @@ if ($countRow !== null) {
             $this->render(
                 'products/form',
                 'Ajouter un produit',
-                $this->productFormData(null, '/products', $error, $old)
+                $this->productFormData(null, '/admin/products', $error, $old)
             );
             return;
         }
@@ -1300,12 +1273,12 @@ if ($countRow !== null) {
                 ]
             );
 
-            $this->app->redirect('/products');
+            $this->app->redirect('/admin/products');
         } catch (RuntimeException $e) {
             $this->render(
                 'products/form',
                 'Ajouter un produit',
-                $this->productFormData(null, '/products', $e->getMessage(), $old)
+                $this->productFormData(null, '/admin/products', $e->getMessage(), $old)
             );
         }
     }
@@ -1331,7 +1304,7 @@ if ($countRow !== null) {
         $this->render(
             'products/form',
             'Modifier un produit',
-            $this->productFormData($product, '/products/' . $id, null)
+            $this->productFormData($product, '/admin/products/' . $id, null)
         );
     }
 
@@ -1402,7 +1375,7 @@ if ($countRow !== null) {
             $this->render(
                 'products/form',
                 'Modifier un produit',
-                $this->productFormData($product, '/products/' . $id, $error, $old)
+                $this->productFormData($product, '/admin/products/' . $id, $error, $old)
             );
             return;
         }
@@ -1444,7 +1417,7 @@ if ($countRow !== null) {
                 }
             }
 
-            $this->app->redirect('/products/' . $id);
+            $this->app->redirect('/admin/products/' . $id);
         } catch (RuntimeException $e) {
             if ($newPhoto !== null) {
                 $this->deleteProductPhoto($newPhoto);
@@ -1453,7 +1426,7 @@ if ($countRow !== null) {
             $this->render(
                 'products/form',
                 'Modifier un produit',
-                $this->productFormData($product, '/products/' . $id, $e->getMessage(), $old)
+                $this->productFormData($product, '/admin/products/' . $id, $e->getMessage(), $old)
             );
         }
     }
@@ -1495,7 +1468,7 @@ if ($countRow !== null) {
             ]
         );
 
-        $this->app->redirect('/products');
+        $this->app->redirect('/admin/products');
     }
 
     /*
@@ -1522,7 +1495,7 @@ if ($countRow !== null) {
     {
         $this->render('categories/form', 'Ajouter une catégorie', [
             'category' => null,
-            'formAction' => '/categories',
+            'formAction' => '/admin/categories',
             'error' => null,
             'old' => [
                 'name' => '',
@@ -1546,7 +1519,7 @@ if ($countRow !== null) {
         if ($name === '' || strlen($name) > 100) {
             $this->render('categories/form', 'Ajouter une catégorie', [
                 'category' => null,
-                'formAction' => '/categories',
+                'formAction' => '/admin/categories',
                 'error' => 'Le nom est obligatoire et ne doit pas dépasser 100 caractères.',
                 'old' => [
                     'name' => $name,
@@ -1566,7 +1539,7 @@ if ($countRow !== null) {
 
             $this->render('categories/form', 'Ajouter une catégorie', [
                 'category' => null,
-                'formAction' => '/categories',
+                'formAction' => '/admin/categories',
                 'error' => ($existingData['deleted_at'] ?? null) !== null
                     ? 'Une catégorie supprimée porte déjà ce nom. Restaurez-la depuis la corbeille.'
                     : 'Cette catégorie existe déjà.',
@@ -1584,11 +1557,11 @@ if ($countRow !== null) {
                 [$name, $description]
             );
 
-            $this->app->redirect('/categories');
+            $this->app->redirect('/admin/categories');
         } catch (PDOException $e) {
             $this->render('categories/form', 'Ajouter une catégorie', [
                 'category' => null,
-                'formAction' => '/categories',
+                'formAction' => '/admin/categories',
                 'error' => 'Cette catégorie existe déjà ou une erreur est survenue.',
                 'old' => [
                     'name' => $name,
@@ -1614,7 +1587,7 @@ if ($countRow !== null) {
 
         $this->render('categories/form', 'Modifier une catégorie', [
             'category' => $category,
-            'formAction' => '/categories/' . $id,
+            'formAction' => '/admin/categories/' . $id,
             'error' => null,
             'old' => [],
         ]);
@@ -1647,7 +1620,7 @@ if ($countRow !== null) {
         if ($name === '' || strlen($name) > 100) {
             $this->render('categories/form', 'Modifier une catégorie', [
                 'category' => $category,
-                'formAction' => '/categories/' . $id,
+                'formAction' => '/admin/categories/' . $id,
                 'error' => 'Le nom est obligatoire et ne doit pas dépasser 100 caractères.',
                 'old' => [
                     'name' => $name,
@@ -1663,11 +1636,11 @@ if ($countRow !== null) {
                 [$name, $description, $id]
             );
 
-            $this->app->redirect('/categories');
+            $this->app->redirect('/admin/categories');
         } catch (PDOException $e) {
             $this->render('categories/form', 'Modifier une catégorie', [
                 'category' => $category,
-                'formAction' => '/categories/' . $id,
+                'formAction' => '/admin/categories/' . $id,
                 'error' => 'Ce nom existe déjà ou une erreur est survenue.',
                 'old' => [
                     'name' => $name,
@@ -1726,7 +1699,7 @@ if ($countRow !== null) {
             ]
         );
 
-        $this->app->redirect('/categories');
+        $this->app->redirect('/admin/categories');
     }
 
     /*
@@ -1798,7 +1771,7 @@ public function cancelOrder(): void
         $orderId,
         OrderStatus::ANNULEE,
         $comment === '' ? null : $comment,
-        '/orders'
+        '/admin/orders'
     );
 }
 
@@ -1831,7 +1804,7 @@ public function updateOrderStatus(string $id): void
         $orderId,
         $newStatus,
         $comment === '' ? null : $comment,
-        '/orders/' . $orderId
+        '/admin/orders/' . $orderId
     );
 }
 
@@ -2193,7 +2166,7 @@ public function createOrder(): void
 
         $db->commit();
 
-        $this->app->redirect('/orders/' . $orderId);
+        $this->app->redirect('/admin/orders/' . $orderId);
 
     } catch (\InvalidArgumentException $e) {
         if ($db->inTransaction()) {
@@ -2308,7 +2281,7 @@ public function orderDetail(string $id): void
         $userId = $this->currentUser->id();
 
         if ($userId === null) {
-            $this->app->redirect('/login');
+            $this->app->redirect('/admin/login');
             return;
         }
 
@@ -2422,7 +2395,7 @@ public function orderDetail(string $id): void
         $oldRole = strtoupper((string) ($userData['role'] ?? ''));
 
         if ($oldRole === $newRole) {
-            $this->app->redirect('/users');
+            $this->app->redirect('/admin/users');
             return;
         }
 
@@ -2442,7 +2415,7 @@ public function orderDetail(string $id): void
             ]
         );
 
-        $this->app->redirect('/users');
+        $this->app->redirect('/admin/users');
     }
 
     public function userForm(): void

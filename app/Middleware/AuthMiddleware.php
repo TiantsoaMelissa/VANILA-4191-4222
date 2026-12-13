@@ -8,11 +8,11 @@ use App\Utils\CurrentUser;
 use flight\Engine;
 
 /**
- * Réserve un groupe de routes au personnel connecté.
+ * Réserve l'espace du personnel (/admin) au personnel connecté.
  *
  * Aucun repli permissif : sans session de personnel la page n'existe pas.
- *   - visiteur non connecté → redirection vers /login
- *   - client connecté       → redirection vers /login (portail différent)
+ *   - visiteur non connecté → redirection vers /admin/login
+ *   - client connecté       → redirection vers /admin/login (espace différent)
  *
  * Le contrôle d'accès plus fin (rôle) reste dans Permissions et AdminMiddleware.
  */
@@ -36,7 +36,7 @@ class AuthMiddleware
     public function before(array $params): void
     {
         if (!$this->currentUser->isAuthenticated()) {
-            $this->app->redirect('/login');
+            $this->app->redirect('/admin/login');
         }
     }
 }

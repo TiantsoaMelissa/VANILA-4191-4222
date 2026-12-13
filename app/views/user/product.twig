@@ -1,0 +1,44 @@
+{% extends 'user/layout.twig' %}
+
+{% block body %}
+<div class="page-header">
+    <div>
+        <p class="eyebrow">{{ product.category }}</p>
+        <h1>{{ product.name }}</h1>
+    </div>
+    <a class="btn btn-secondary" href="{{ user_url }}products">Retour au catalogue</a>
+</div>
+
+<section class="grid-2">
+    <article class="card" style="overflow:hidden">
+        {% if product.photo %}
+            <img
+                class="product-image"
+                src="{{ user_url }}products/{{ product.id }}/photo"
+                alt="{{ product.name }}"
+            >
+        {% else %}
+            <div class="product-image is-empty" aria-hidden="true">{{ product.name|first|upper }}</div>
+        {% endif %}
+    </article>
+
+    <article class="card">
+        <div class="card-body">
+            <strong class="product-price">{{ product.price }}</strong>
+
+            {% if product.in_stock %}
+                <span class="badge badge-success">Disponible</span>
+            {% else %}
+                <span class="badge badge-warning">Momentanément épuisé</span>
+            {% endif %}
+
+            <p>{{ product.description|default('Pas encore de description pour cette création.') }}</p>
+
+            <p class="form-hint">
+                Pour commander, contactez la pâtisserie : votre commande sera
+                enregistrée par l’équipe.
+            </p>
+        </div>
+    </article>
+</section>
+{% endblock %}

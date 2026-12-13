@@ -14,7 +14,7 @@
         <p class="field-success">{{ message }}</p>
     {% endif %}
 
-    <form method="post" action="{{ base_url }}connexion">
+    <form method="post" action="{{ user_url }}connexion">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
         <div class="field">
@@ -55,24 +55,24 @@
             Se connecter
         </button>
 
-        <a href="{{ base_url }}mot-de-passe-oublie">
+        <a href="{{ user_url }}mot-de-passe-oublie">
             Mot de passe oublié ?
         </a>
 
         <div class="auth-links">
-            <a href="{{ base_url }}inscription">Créer un compte</a>
+            <a href="{{ user_url }}inscription">Créer un compte</a>
         </div>
     </form>
 
     {% if verification_token %}
         <div class="auth-links">
-            <a href="{{ base_url }}verifier-email/{{ verification_token }}">
+            <a href="{{ user_url }}verifier-email/{{ verification_token }}">
                 Vérifier mon adresse e-mail
             </a>
         </div>
     {% endif %}
 
-    <form method="post" action="{{ base_url }}renvoyer-verification">
+    <form method="post" action="{{ user_url }}renvoyer-verification">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
         <div class="field">

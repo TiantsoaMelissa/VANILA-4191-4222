@@ -192,7 +192,7 @@ class TrashController
             'categorie_restauree' => $restoredCategory,
         ]);
 
-        $this->app->redirect('/corbeille');
+        $this->app->redirect('/admin/corbeille');
     }
 
     /**
@@ -240,7 +240,7 @@ class TrashController
             'commandes_rattachees' => $orders,
         ]);
 
-        $this->app->redirect('/corbeille');
+        $this->app->redirect('/admin/corbeille');
     }
 
     /**
@@ -294,7 +294,7 @@ class TrashController
             'produits_restaures' => $products,
         ]);
 
-        $this->app->redirect('/corbeille');
+        $this->app->redirect('/admin/corbeille');
     }
 
     /** Jeton CSRF obligatoire sur toute restauration. */

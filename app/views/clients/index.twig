@@ -8,7 +8,7 @@
     </div>
 
     {% if permissions.manage_clients %}
-        <a class="btn btn-primary" href="{{ base_url }}clients/new">Ajouter un client</a>
+        <a class="btn btn-primary" href="{{ admin_url }}clients/new">Ajouter un client</a>
     {% endif %}
 </div>
 
@@ -51,20 +51,20 @@
                             <td>
                                 <div class="actions">
                                     <a class="btn btn-text btn-sm"
-                                       href="{{ base_url }}clients/{{ client.id }}">
+                                       href="{{ admin_url }}clients/{{ client.id }}">
                                         Voir
                                     </a>
 
                                     {% if permissions.manage_clients %}
                                         <a class="btn btn-text btn-sm"
-                                           href="{{ base_url }}clients/{{ client.id }}/edit">
+                                           href="{{ admin_url }}clients/{{ client.id }}/edit">
                                             Modifier
                                         </a>
                                     {% endif %}
 
                                     {% if permissions.delete_clients %}
                                         <form method="post"
-                                              action="{{ base_url }}clients/{{ client.id }}/delete"
+                                              action="{{ admin_url }}clients/{{ client.id }}/delete"
                                               onsubmit="return confirm('Voulez-vous vraiment supprimer ce client ?');">
 
                                             <input type="hidden" name="csrf_token"

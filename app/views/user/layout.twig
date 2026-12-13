@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#4A2E24">
+    <title>{% block title %}{{ title|default('VANILA') }}{% endblock %} — VANILA</title>
+    <link rel="stylesheet" href="{{ base_url }}assets/css/vanila.css">
+    {% block head %}{% endblock %}
+</head>
+<body class="shop-page">
+    <a class="skip-link" href="#main-content">Aller au contenu principal</a>
+
+    <header class="shop-header">
+        <a class="brand" href="{{ user_url }}products" aria-label="VANILA, catalogue">
+            <span class="brand-mark" aria-hidden="true">V</span>
+            <span>VANILA</span>
+        </a>
+
+        <nav class="shop-nav" aria-label="Navigation client">
+            <a href="{{ user_url }}products">Nos créations</a>
+        </nav>
+
+        <div class="shop-account">
+            <span class="text-muted">{{ customer.name|default('Client') }}</span>
+            <form method="post" action="{{ user_url }}deconnexion">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-secondary btn-sm" type="submit">Se déconnecter</button>
+            </form>
+        </div>
+    </header>
+
+    <main id="main-content" class="shop-content">
+        {% block body %}{% endblock %}
+    </main>
+
+    <footer class="shop-footer">
+        <span>VANILA — pâtisserie artisanale, Antananarivo</span>
+    </footer>
+
+    <script nonce="{{ csp_nonce }}" src="{{ base_url }}assets/js/vanila.js"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

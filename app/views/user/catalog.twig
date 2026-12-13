@@ -1,0 +1,89 @@
+{% extends 'user/layout.twig' %}
+
+{% block body %}
+<div class="page-header">
+    <div>
+        <p class="eyebrow">Pâtisserie artisanale</p>
+        <h1>Nos créations</h1>
+        <p>{{ pagination.total }} produit(s) disponible(s).</p>
+    </div>
+</div>
+
+<form class="card shop-filters" method="get" action="{{ user_url }}products">
+    <div class="card-body toolbar">
+        <div class="search">
+            <label class="sr-only" for="search">Rechercher un produit</label>
+            <input
+                id="search"
+                name="search"
+                type="search"
+                value="{{ filters.search }}"
+                placeholder="Rechercher une création…"
+            >
+        </div>
+
+        <label class="sr-only" for="category">Filtrer par catégorie</label>
+        <select id="category" name="category">
+            <option value="0">Toutes les catégories</option>
+            {% for category in categories %}
+                <option
+                    value="{{ category.id }}"
+                    {% if filters.category == category.id %}selected{% endif %}
+                >{{ category.name }}</option>
+            {% endfor %}
+        </select>
+
+        <button class="btn btn-primary" type="submit">Filtrer</button>
+    </div>
+</form>
+
+{% if products %}
+    <section class="product-grid">
+        {% for product in products %}
+            <article class="card product-card">
+                <a href="{{ user_url }}products/{{ product.id }}">
+                    {% if product.photo %}
+                        <img
+                            class="product-image"
+                            src="{{ user_url }}products/{{ product.id }}/photo"
+                            alt="{{ product.name }}"
+                        >
+                    {% else %}
+                        <div class="product-image is-empty" aria-hidden="true">{{ product.name|first|upper }}</div>
+                    {% endif %}
+                </a>
+
+                <div class="card-body">
+                    <span class="badge badge-neutral">{{ product.category }}</span>
+                    <h2><a href="{{ user_url }}products/{{ product.id }}">{{ product.name }}</a></h2>
+                    <strong>{{ product.price }}</strong>
+
+                    {% if not product.in_stock %}
+                        <span class="badge badge-warning">Momentanément épuisé</span>
+                    {% endif %}
+                </div>
+            </article>
+        {% endfor %}
+    </section>
+
+    {% if pagination.totalPages > 1 %}
+        <nav class="pagination" aria-label="Pages du catalogue">
+            {% for page in 1..pagination.totalPages %}
+                <a
+                    class="btn btn-secondary btn-sm {% if page == pagination.currentPage %}is-current{% endif %}"
+                    href="{{ user_url }}products?page={{ page }}&search={{ filters.search|url_encode }}&category={{ filters.category }}"
+                >{{ page }}</a>
+            {% endfor %}
+        </nav>
+    {% endif %}
+{% else %}
+    <section class="card">
+        <div class="card-body">
+            <div class="empty-state">
+                <strong>Aucune création ne correspond</strong>
+                <span>Essayez un autre mot ou une autre catégorie.</span>
+            </div>
+        </div>
+    </section>
+{% endif %}
+{% endblock %}

@@ -10,7 +10,7 @@
         <p class="field-error">{{ error }}</p>
     {% endif %}
 
-    <form method="post" action="{{ base_url }}login">
+    <form method="post" action="{{ admin_url }}login">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
         <div class="field">
@@ -50,7 +50,7 @@
         <button class="btn btn-primary" type="submit">Se connecter</button>
 
         <div class="auth-links">
-            <a href="{{ base_url }}connexion">Vous êtes client ? Connexion client</a>
+            <a href="{{ user_url }}connexion">Vous êtes client ? Connexion client</a>
         </div>
     </form>
 </div>

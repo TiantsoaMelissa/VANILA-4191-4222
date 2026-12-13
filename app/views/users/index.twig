@@ -7,7 +7,7 @@
         <h1>Utilisateurs</h1>
     </div>
     {% if permissions.manage_users %}
-        <a class="btn btn-primary" href="{{ base_url }}users/new">Ajouter un utilisateur</a>
+        <a class="btn btn-primary" href="{{ admin_url }}users/new">Ajouter un utilisateur</a>
     {% endif %}
 </div>
 
@@ -31,7 +31,7 @@
                         <td><span class="badge badge-neutral">{{ user.role_label }}</span></td>
                         <td>
                             {% if permissions.manage_users and user.id != currentUserId %}
-                                <form method="post" action="{{ base_url }}users/{{ user.id }}/role" class="inline-form">
+                                <form method="post" action="{{ admin_url }}users/{{ user.id }}/role" class="inline-form">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
                                     <label class="sr-only" for="role-{{ user.id }}">

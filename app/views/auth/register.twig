@@ -16,13 +16,13 @@
 
     {% if verification_token %}
         <div class="auth-links">
-            <a href="{{ base_url }}verifier-email/{{ verification_token }}">
+            <a href="{{ user_url }}verifier-email/{{ verification_token }}">
                 Vérifier mon adresse e-mail
             </a>
         </div>
     {% else %}
 
-        <form method="post" action="{{ base_url }}inscription">
+        <form method="post" action="{{ user_url }}inscription">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
             <div class="field">
@@ -88,7 +88,7 @@
 
             <div class="auth-links">
                 <span>Déjà inscrit ?</span>
-                <a href="{{ base_url }}connexion">Se connecter</a>
+                <a href="{{ user_url }}connexion">Se connecter</a>
             </div>
         </form>
 

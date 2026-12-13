@@ -268,9 +268,17 @@ MIT — see [LICENSE](LICENSE).
 
 ## Frontend VANILA
 
-Les écrans frontend sont disponibles sous `/`, `/dashboard`, `/login`, `/register`, `/clients`, `/products`, `/categories`, `/orders`, `/profile` et `/users`.
+L’application est séparée en **deux espaces étanches**, plus un accueil public :
 
-Les données affichées proviennent de `App\Controller\VanilaController`. Elles sont explicitement marquées comme données de démonstration : elles ne sont ni enregistrées ni synchronisées avec SQLite. Aucun mécanisme d’authentification, aucune persistance ni aucun e-mail réel n’est simulé.
+| Espace | Adresses | Qui entre |
+|---|---|---|
+| Public | `/` | tout le monde : choix de l’espace |
+| Personnel | `/admin/login`, `/admin/dashboard`, `/admin/clients`, `/admin/products`, `/admin/categories`, `/admin/orders`, `/admin/users`, `/admin/corbeille`, `/admin/profile`, `/admin/journal` | une session de personnel (`App\Middleware\AuthMiddleware`) ; le journal demande en plus le rôle administrateur |
+| Client | `/user/connexion`, `/user/inscription`, `/user/mot-de-passe-oublie`, `/user/products` | les pages d’authentification sont publiques, le catalogue demande une session client (`App\Middleware\CustomerMiddleware`) |
+
+Une session de personnel n’ouvre pas l’espace client, et inversement. Les anciennes adresses (`/login`, `/dashboard`, `/connexion`, …) redirigent vers leur nouvelle place : voir `HomeController::LEGACY_PATHS`.
+
+Les écrans du personnel sont servis par `App\Controller\VanilaController` (plus `TrashController` et `AuditLogController`), le catalogue client par `App\Controller\CustomerController`, et l’authentification client par `App\Controller\CustomerAuthController`. Les données viennent de la base ; seules les pages `/admin/users` affichent encore un contenu de démonstration, signalé par le bandeau « Mode démonstration ».
 
 ### Contrat Twig proposé
 

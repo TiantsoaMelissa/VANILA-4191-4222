@@ -299,7 +299,7 @@ class VanilaControllerTraceabilityTest extends TestCase
             'password' => 'bon-mot-de-passe',
         ]);
 
-        $app->expects($this->once())->method('redirect')->with('/dashboard');
+        $app->expects($this->once())->method('redirect')->with('/admin/dashboard');
         $app->expects($this->never())->method('render');
 
         $session = $this->session();
@@ -348,7 +348,7 @@ class VanilaControllerTraceabilityTest extends TestCase
         $this->rows['FROM products'] = new Collection(['id' => 8, 'name' => 'Éclair']);
 
         $app = $this->engine(['csrf_token' => 'tok']);
-        $app->expects($this->once())->method('redirect')->with('/products');
+        $app->expects($this->once())->method('redirect')->with('/admin/products');
 
         $session = $this->session();
         $db = $this->database();
@@ -380,7 +380,7 @@ class VanilaControllerTraceabilityTest extends TestCase
         ]);
 
         $app = $this->engine(['csrf_token' => 'tok']);
-        $app->expects($this->once())->method('redirect')->with('/clients');
+        $app->expects($this->once())->method('redirect')->with('/admin/clients');
 
         $session = $this->session();
         $db = $this->database();
@@ -402,7 +402,7 @@ class VanilaControllerTraceabilityTest extends TestCase
         $this->rows['FROM categories'] = new Collection(['id' => 2, 'name' => 'Gâteaux']);
 
         $app = $this->engine(['csrf_token' => 'tok']);
-        $app->expects($this->once())->method('redirect')->with('/categories');
+        $app->expects($this->once())->method('redirect')->with('/admin/categories');
 
         $session = $this->session();
         $db = $this->database();
@@ -448,7 +448,7 @@ class VanilaControllerTraceabilityTest extends TestCase
             'role' => 'gestionnaire',
         ]);
 
-        $app->expects($this->once())->method('redirect')->with('/users');
+        $app->expects($this->once())->method('redirect')->with('/admin/users');
         $app->expects($this->never())->method('halt');
 
         $session = $this->session();
@@ -546,7 +546,7 @@ class VanilaControllerTraceabilityTest extends TestCase
             'comment' => 'Four lancé',
         ]);
 
-        $app->expects($this->once())->method('redirect')->with('/orders/7');
+        $app->expects($this->once())->method('redirect')->with('/admin/orders/7');
         $app->expects($this->never())->method('halt');
 
         $session = $this->session();
@@ -605,7 +605,7 @@ class VanilaControllerTraceabilityTest extends TestCase
             'quantities' => ['1' => '2'],
         ]);
 
-        $app->expects($this->once())->method('redirect')->with('/orders/7');
+        $app->expects($this->once())->method('redirect')->with('/admin/orders/7');
         $app->expects($this->never())->method('halt');
 
         $session = $this->session();
@@ -708,7 +708,7 @@ class VanilaControllerTraceabilityTest extends TestCase
 
         $app = $this->engine(['csrf_token' => 'tok', 'order_id' => '7']);
 
-        $app->expects($this->once())->method('redirect')->with('/orders');
+        $app->expects($this->once())->method('redirect')->with('/admin/orders');
 
         $session = $this->session();
         $db = $this->database();

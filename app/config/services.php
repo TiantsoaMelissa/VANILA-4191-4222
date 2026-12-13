@@ -80,7 +80,12 @@ $twig = new Environment($loader, [
 $twig->addGlobal('csp_nonce', (string) $app->get('csp_nonce'));
 $twig->addGlobal('app_env', $config->env());
 // Always trailing slash so {{ base_url }}posts joins correctly under subpaths
-$twig->addGlobal('base_url', $config->baseUrl());
+$baseUrl = $config->baseUrl();
+$twig->addGlobal('base_url', $baseUrl);
+// Les deux espaces sont séparés : les gabarits construisent leurs liens à
+// partir de ces racines plutôt que de répéter le préfixe à la main.
+$twig->addGlobal('admin_url', $baseUrl . 'admin/');
+$twig->addGlobal('user_url', $baseUrl . 'user/');
 
 // Map Flight render → Twig (single documented view path)
 $app->map('render', function (string $template, array $data = []) use ($app, $twig) {

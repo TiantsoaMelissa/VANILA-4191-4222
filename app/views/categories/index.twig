@@ -9,7 +9,7 @@
     </div>
 
     {% if permissions.manage_categories %}
-        <a class="btn btn-primary" href="{{ base_url }}categories/new">
+        <a class="btn btn-primary" href="{{ admin_url }}categories/new">
             Ajouter une catégorie
         </a>
     {% endif %}
@@ -56,14 +56,14 @@
                                     {% if permissions.manage_categories %}
                                         <a
                                             class="btn btn-text btn-sm"
-                                            href="{{ base_url }}categories/{{ category.id }}/edit"
+                                            href="{{ admin_url }}categories/{{ category.id }}/edit"
                                         >
                                             Modifier
                                         </a>
 
                                         <form
                                             method="post"
-                                            action="{{ base_url }}categories/{{ category.id }}/delete"
+                                            action="{{ admin_url }}categories/{{ category.id }}/delete"
                                             onsubmit="return confirm('Voulez-vous vraiment supprimer cette catégorie ?');"
                                         >
                                             <input

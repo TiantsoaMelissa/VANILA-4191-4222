@@ -8,12 +8,13 @@ use App\Utils\CurrentUser;
 use flight\Engine;
 
 /**
- * Réserve le catalogue aux personnes connectées, personnel ou client.
+ * Réserve l'espace client (/user) aux clients connectés.
  *
- * Un visiteur anonyme est renvoyé vers la connexion client : c'est la porte
- * d'entrée attendue pour quelqu'un qui veut voir les produits.
+ * Les deux espaces sont étanches : un membre du personnel n'entre pas dans
+ * l'espace client avec sa session de personnel, il doit passer par la
+ * connexion client. Un visiteur anonyme est renvoyé vers cette connexion.
  */
-class CatalogMiddleware
+class CustomerMiddleware
 {
     /** @var Engine */
     private $app;
@@ -32,14 +33,8 @@ class CatalogMiddleware
      */
     public function before(array $params): void
     {
-        if ($this->currentUser->isAuthenticated()) {
-            return;
+        if ($this->currentUser->customerId() === null) {
+            $this->app->redirect('/user/connexion');
         }
-
-        if ($this->currentUser->customerId() !== null) {
-            return;
-        }
-
-        $this->app->redirect('/connexion');
     }
 }

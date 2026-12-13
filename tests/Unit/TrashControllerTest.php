@@ -124,7 +124,7 @@ class TrashControllerTest extends TestCase
         $db = $this->schema();
         $app = $this->engine(['csrf_token' => 'jeton-de-test']);
 
-        $app->expects($this->once())->method('redirect')->with('/corbeille');
+        $app->expects($this->once())->method('redirect')->with('/admin/corbeille');
         $app->expects($this->never())->method('halt');
 
         $this->controller($app, $db)->restoreCategory('2');
@@ -142,7 +142,7 @@ class TrashControllerTest extends TestCase
         $db = $this->schema();
         $app = $this->engine(['csrf_token' => 'jeton-de-test']);
 
-        $app->expects($this->once())->method('redirect')->with('/corbeille');
+        $app->expects($this->once())->method('redirect')->with('/admin/corbeille');
 
         // Produit 3 : supprimé seul, mais sa catégorie est à la corbeille.
         $this->controller($app, $db)->restoreProduct('3');
@@ -161,7 +161,7 @@ class TrashControllerTest extends TestCase
         $db = $this->schema();
         $app = $this->engine(['csrf_token' => 'jeton-de-test']);
 
-        $app->expects($this->once())->method('redirect')->with('/corbeille');
+        $app->expects($this->once())->method('redirect')->with('/admin/corbeille');
 
         $this->controller($app, $db)->restoreClient('2');
 

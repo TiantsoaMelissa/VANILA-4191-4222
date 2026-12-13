@@ -11,7 +11,7 @@ use flight\Engine;
  * Réserve un groupe de routes aux administrateurs connectés.
  *
  * Aucun repli permissif : sans session de personnel, l'accès est refusé.
- *   - visiteur non connecté  → redirection vers /login
+ *   - visiteur non connecté  → redirection vers /admin/login
  *   - connecté non admin     → 403
  */
 class AdminMiddleware
@@ -34,7 +34,7 @@ class AdminMiddleware
     public function before(array $params): void
     {
         if (!$this->currentUser->isAuthenticated()) {
-            $this->app->redirect('/login');
+            $this->app->redirect('/admin/login');
             return;
         }
 

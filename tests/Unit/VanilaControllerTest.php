@@ -105,7 +105,7 @@ class VanilaControllerTest extends TestCase
 
         $app->expects($this->exactly(2))
             ->method('redirect')
-            ->withConsecutive(['/inscription'], ['/mot-de-passe-oublie']);
+            ->withConsecutive(['/user/inscription'], ['/user/mot-de-passe-oublie']);
 
         $controller = new VanilaController($app);
         $controller->register();

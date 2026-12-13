@@ -9,13 +9,13 @@
     </div>
 
     <div class="actions">
-        <a class="btn btn-secondary" href="{{ base_url }}clients">
+        <a class="btn btn-secondary" href="{{ admin_url }}clients">
             Retour
         </a>
 
         {% if permissions.manage_clients %}
             <a class="btn btn-primary"
-               href="{{ base_url }}clients/{{ client.id }}/edit">
+               href="{{ admin_url }}clients/{{ client.id }}/edit">
                 Modifier
             </a>
         {% endif %}
@@ -75,7 +75,7 @@
                     {% for order in orders %}
                         <tr>
                             <td>
-                                <a href="{{ base_url }}orders/{{ order.id }}">
+                                <a href="{{ admin_url }}orders/{{ order.id }}">
                                     {{ order.number }}
                                 </a>
                             </td>

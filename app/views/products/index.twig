@@ -7,11 +7,11 @@
         <h1>Produits</h1>
     </div>
     {% if permissions.manage_products %}
-        <a class="btn btn-primary" href="{{ base_url }}products/new">Ajouter un produit</a>
+        <a class="btn btn-primary" href="{{ admin_url }}products/new">Ajouter un produit</a>
     {% endif %}
 </div>
 
-<form class="toolbar" method="GET" action="{{ base_url }}products">
+<form class="toolbar" method="GET" action="{{ admin_url }}products">
     <div class="search">
         <label class="sr-only" for="product-search">Rechercher</label>
         <input
@@ -48,7 +48,7 @@
     </select>
 
     <button type="submit" class="btn btn-primary">Filtrer</button>
-    <a href="{{ base_url }}products" class="btn btn-secondary">Réinitialiser</a>
+    <a href="{{ admin_url }}products" class="btn btn-secondary">Réinitialiser</a>
 </form>
 
 <section class="product-grid">
@@ -57,7 +57,7 @@
             {% if product.photo %}
                 <img
                     class="product-image"
-                    src="{{ base_url }}products/{{ product.id }}/photo"
+                    src="{{ admin_url }}products/{{ product.id }}/photo"
                     alt="Photo de {{ product.name }}"
                     loading="lazy"
                 >
@@ -69,7 +69,7 @@
                 <span class="badge badge-neutral">{{ product.category }}</span>
 
                 <h2>
-                    <a href="{{ base_url }}products/{{ product.id }}">
+                    <a href="{{ admin_url }}products/{{ product.id }}">
                         {{ product.name }}
                     </a>
                 </h2>
@@ -82,7 +82,7 @@
 
                 {% if permissions.manage_products %}
                     <div class="form-actions">
-                        <a class="btn btn-secondary" href="{{ base_url }}products/{{ product.id }}/edit">
+                        <a class="btn btn-secondary" href="{{ admin_url }}products/{{ product.id }}/edit">
                             Modifier
                         </a>
                     </div>
@@ -101,7 +101,7 @@
     <nav class="pagination" aria-label="Pagination des produits">
 
         {% if pagination.currentPage > 1 %}
-            <a href="{{ base_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ pagination.currentPage - 1 }}">
+            <a href="{{ admin_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ pagination.currentPage - 1 }}">
                 Précédent
             </a>
         {% endif %}
@@ -110,14 +110,14 @@
             {% if page == pagination.currentPage %}
                 <strong class="active">{{ page }}</strong>
             {% else %}
-                <a href="{{ base_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ page }}">
+                <a href="{{ admin_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ page }}">
                     {{ page }}
                 </a>
             {% endif %}
         {% endfor %}
 
         {% if pagination.currentPage < pagination.totalPages %}
-            <a href="{{ base_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ pagination.currentPage + 1 }}">
+            <a href="{{ admin_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ pagination.currentPage + 1 }}">
                 Suivant
             </a>
         {% endif %}

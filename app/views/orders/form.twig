@@ -6,10 +6,10 @@
         <p class="eyebrow">Nouvelle vente</p>
         <h1>Créer une commande</h1>
     </div>
-    <a class="btn btn-secondary" href="{{ base_url }}orders">Retour</a>
+    <a class="btn btn-secondary" href="{{ admin_url }}orders">Retour</a>
 </div>
 
-<form class="grid-main" method="post" action="{{ base_url }}orders">
+<form class="grid-main" method="post" action="{{ admin_url }}orders">
 
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 

@@ -51,7 +51,7 @@ class AdminMiddlewareTest extends TestCase
     {
         $app = $this->engine();
 
-        $app->expects($this->once())->method('redirect')->with('/login');
+        $app->expects($this->once())->method('redirect')->with('/admin/login');
         $app->expects($this->never())->method('halt');
 
         (new AdminMiddleware($app, $this->currentUser([])))->before([]);
@@ -93,7 +93,7 @@ class AdminMiddlewareTest extends TestCase
     {
         $app = $this->engine();
 
-        $app->expects($this->once())->method('redirect')->with('/login');
+        $app->expects($this->once())->method('redirect')->with('/admin/login');
 
         (new AdminMiddleware($app, $this->currentUser(['customer_id' => 9])))->before([]);
     }

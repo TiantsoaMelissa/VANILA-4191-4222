@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Middleware\AuthMiddleware;
-use App\Middleware\CatalogMiddleware;
+use App\Middleware\CustomerMiddleware;
 use App\Utils\CurrentUser;
 use flight\Engine;
 use PHPUnit\Framework\TestCase;
@@ -35,7 +35,7 @@ class AuthMiddlewareTest extends TestCase
     public function testAnonymousVisitorIsSentToTheStaffLogin(): void
     {
         $app = $this->engine();
-        $app->expects($this->once())->method('redirect')->with('/login');
+        $app->expects($this->once())->method('redirect')->with('/admin/login');
 
         (new AuthMiddleware($app, $this->currentUser([])))->before([]);
     }
@@ -43,7 +43,7 @@ class AuthMiddlewareTest extends TestCase
     public function testCustomerSessionDoesNotOpenTheStaffArea(): void
     {
         $app = $this->engine();
-        $app->expects($this->once())->method('redirect')->with('/login');
+        $app->expects($this->once())->method('redirect')->with('/admin/login');
 
         (new AuthMiddleware($app, $this->currentUser(['customer_id' => 7])))->before([]);
     }
@@ -61,20 +61,29 @@ class AuthMiddlewareTest extends TestCase
         (new AuthMiddleware($app, $currentUser))->before([]);
     }
 
-    public function testCatalogSendsAnonymousVisitorToTheCustomerLogin(): void
+    public function testCustomerSpaceSendsAnonymousVisitorToTheCustomerLogin(): void
     {
         $app = $this->engine();
-        $app->expects($this->once())->method('redirect')->with('/connexion');
+        $app->expects($this->once())->method('redirect')->with('/user/connexion');
 
-        (new CatalogMiddleware($app, $this->currentUser([])))->before([]);
+        (new CustomerMiddleware($app, $this->currentUser([])))->before([]);
     }
 
-    public function testCatalogAcceptsCustomersAndStaff(): void
+    public function testCustomerSpaceAcceptsACustomer(): void
     {
         $app = $this->engine();
         $app->expects($this->never())->method('redirect');
 
-        (new CatalogMiddleware($app, $this->currentUser(['customer_id' => 7])))->before([]);
-        (new CatalogMiddleware($app, $this->currentUser(['user_id' => 1])))->before([]);
+        (new CustomerMiddleware($app, $this->currentUser(['customer_id' => 7])))->before([]);
+    }
+
+    public function testStaffSessionDoesNotOpenTheCustomerSpace(): void
+    {
+        // Les deux espaces sont étanches : une session de personnel n'ouvre
+        // pas /user, et une session client n'ouvre pas /admin.
+        $app = $this->engine();
+        $app->expects($this->once())->method('redirect')->with('/user/connexion');
+
+        (new CustomerMiddleware($app, $this->currentUser(['user_id' => 1])))->before([]);
     }
 }

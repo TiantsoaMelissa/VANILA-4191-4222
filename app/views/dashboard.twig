@@ -9,7 +9,7 @@
         <p>Voici l’activité récente de VANILA.</p>
     </div>
 
-    <a class="btn btn-primary" href="{{ base_url }}orders/new">Nouvelle commande</a>
+    <a class="btn btn-primary" href="{{ admin_url }}orders/new">Nouvelle commande</a>
 </div>
 
 <section class="stats-grid" aria-label="Indicateurs">
@@ -39,7 +39,7 @@
                     {% for product in alerts.low_stock %}
                         <li>
                             <span>
-                                <a href="{{ base_url }}products/{{ product.id }}">{{ product.name }}</a>
+                                <a href="{{ admin_url }}products/{{ product.id }}">{{ product.name }}</a>
                                 {% if product.category %}<small> · {{ product.category }}</small>{% endif %}
                             </span>
                             {% if product.out_of_stock %}
@@ -75,7 +75,7 @@
                     {% for order in alerts.late_orders %}
                         <li>
                             <span>
-                                <a href="{{ base_url }}orders/{{ order.id }}">Commande n° {{ order.id }}</a>
+                                <a href="{{ admin_url }}orders/{{ order.id }}">Commande n° {{ order.id }}</a>
                                 <small> · {{ order.client }} — {{ order.status }}</small>
                             </span>
                             <strong class="text-danger">{{ order.hours_late }} h de retard</strong>
@@ -146,7 +146,7 @@
                 {% for order in recentOrders|default([]) %}
                     <li>
                         <span>
-                            <a href="{{ base_url }}orders/{{ order.id }}">Commande n° {{ order.id }}</a>
+                            <a href="{{ admin_url }}orders/{{ order.id }}">Commande n° {{ order.id }}</a>
                             {% if order.client %}<small> · {{ order.client }}</small>{% endif %}
                         </span>
                         <strong>{{ order.status }}</strong>

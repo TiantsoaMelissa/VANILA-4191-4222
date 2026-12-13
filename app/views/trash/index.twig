@@ -46,7 +46,7 @@
                             </td>
                             <td>{{ product.deleted_at }}</td>
                             <td>
-                                <form method="post" action="{{ base_url }}corbeille/products/{{ product.id }}/restore">
+                                <form method="post" action="{{ admin_url }}corbeille/products/{{ product.id }}/restore">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                     <button class="btn btn-text btn-sm" type="submit">Restaurer</button>
                                 </form>
@@ -88,7 +88,7 @@
                             <td>{{ client.orders }}</td>
                             <td>{{ client.deleted_at }}</td>
                             <td>
-                                <form method="post" action="{{ base_url }}corbeille/clients/{{ client.id }}/restore">
+                                <form method="post" action="{{ admin_url }}corbeille/clients/{{ client.id }}/restore">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                     <button class="btn btn-text btn-sm" type="submit">Restaurer</button>
                                 </form>
@@ -123,7 +123,7 @@
                             <td>{{ category.products }}</td>
                             <td>{{ category.deleted_at }}</td>
                             <td>
-                                <form method="post" action="{{ base_url }}corbeille/categories/{{ category.id }}/restore">
+                                <form method="post" action="{{ admin_url }}corbeille/categories/{{ category.id }}/restore">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                     <button class="btn btn-text btn-sm" type="submit">Restaurer</button>
                                 </form>

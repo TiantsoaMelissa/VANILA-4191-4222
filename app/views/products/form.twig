@@ -6,7 +6,7 @@
         <p class="eyebrow">Catalogue</p>
         <h1>{{ product ? 'Modifier un produit' : 'Ajouter un produit' }}</h1>
     </div>
-    <a class="btn btn-secondary" href="{{ base_url }}products">Retour</a>
+    <a class="btn btn-secondary" href="{{ admin_url }}products">Retour</a>
 </div>
 
 {% if error %}
@@ -83,7 +83,7 @@
             {% if product.photo is defined and product.photo %}
                 <div class="photo-preview">
                     <img
-                        src="{{ base_url }}products/{{ product.id }}/photo"
+                        src="{{ admin_url }}products/{{ product.id }}/photo"
                         alt="Photo actuelle du produit"
                     >
                     <span>Photo actuelle — en choisir une nouvelle la remplacera.</span>

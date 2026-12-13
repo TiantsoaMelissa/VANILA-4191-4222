@@ -6,7 +6,7 @@
         <p class="eyebrow">{{ product.category }}</p>
         <h1>{{ product.name }}</h1>
     </div>
-    <a class="btn btn-secondary" href="{{ base_url }}products">Retour</a>
+    <a class="btn btn-secondary" href="{{ admin_url }}products">Retour</a>
 </div>
 
 <div class="grid-2">
@@ -14,7 +14,7 @@
         {% if product.photo %}
             <img
                 class="product-image product-image-lg"
-                src="{{ base_url }}products/{{ product.id }}/photo"
+                src="{{ admin_url }}products/{{ product.id }}/photo"
                 alt="Photo de {{ product.name }}"
             >
         {% else %}
@@ -49,11 +49,11 @@
 
             {% if permissions.manage_products %}
                 <div class="form-actions">
-                    <a class="btn btn-primary" href="{{ base_url }}products/{{ product.id }}/edit">
+                    <a class="btn btn-primary" href="{{ admin_url }}products/{{ product.id }}/edit">
                         Modifier le produit
                     </a>
 
-                    <form method="POST" action="{{ base_url }}products/{{ product.id }}/delete"
+                    <form method="POST" action="{{ admin_url }}products/{{ product.id }}/delete"
                           onsubmit="return confirm('Voulez-vous vraiment supprimer ce produit ?');">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                         <button class="btn btn-secondary" type="submit">

@@ -395,7 +395,7 @@ class CustomerAuthController
         $this->session->set('customer_id', $customerId);
         $this->session->set('customer_username', $customerUsername);
 
-        $this->app->redirect('/products');
+        $this->app->redirect('/user/products');
     }
 
     /*
@@ -529,7 +529,7 @@ class CustomerAuthController
                     [date('Y-m-d H:i:s'), $resetData['id']]
                 );
 
-                $this->app->redirect('/connexion');
+                $this->app->redirect('/user/connexion');
                 return;
             }
         }
@@ -558,6 +558,6 @@ class CustomerAuthController
         $this->session->delete('customer_username');
         $this->session->regenerate(true);
 
-        $this->app->redirect('/connexion');
+        $this->app->redirect('/user/connexion');
     }
 }

@@ -33,7 +33,7 @@
     <section class="card">
         <header class="card-header"><h2>Préférences d’affichage</h2></header>
         <div class="card-body">
-            <form class="form-grid" method="post" action="{{ base_url }}profile/preferences">
+            <form class="form-grid" method="post" action="{{ admin_url }}profile/preferences">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
                 {% for key, options in preferenceChoices %}

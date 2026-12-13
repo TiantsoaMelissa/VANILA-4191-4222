@@ -12,45 +12,45 @@
     <a class="skip-link" href="#main-content">Aller au contenu principal</a>
     <div class="app-shell">
         <aside class="sidebar" id="sidebar" aria-label="Navigation principale">
-            <a class="brand" href="{{ base_url }}dashboard" aria-label="VANILA, tableau de bord">
+            <a class="brand" href="{{ admin_url }}dashboard" aria-label="VANILA, tableau de bord">
                 <span class="brand-mark" aria-hidden="true">V</span>
                 <span>VANILA</span>
             </a>
             <nav class="sidebar-nav">
                 {% if permissions.view_dashboard %}
-                    <a href="{{ base_url }}dashboard"><span aria-hidden="true">▦</span> Tableau de bord</a>
+                    <a href="{{ admin_url }}dashboard"><span aria-hidden="true">▦</span> Tableau de bord</a>
                 {% endif %}
                 {% if permissions.manage_clients %}
-                    <a href="{{ base_url }}clients"><span aria-hidden="true">♙</span> Clients</a>
+                    <a href="{{ admin_url }}clients"><span aria-hidden="true">♙</span> Clients</a>
                 {% endif %}
-                <a href="{{ base_url }}products"><span aria-hidden="true">◇</span> Produits</a>
+                <a href="{{ admin_url }}products"><span aria-hidden="true">◇</span> Produits</a>
                 {% if permissions.manage_categories %}
-                    <a href="{{ base_url }}categories"><span aria-hidden="true">⌘</span> Catégories</a>
+                    <a href="{{ admin_url }}categories"><span aria-hidden="true">⌘</span> Catégories</a>
                 {% endif %}
                 {% if permissions.manage_orders %}
-                    <a href="{{ base_url }}orders"><span aria-hidden="true">▤</span> Commandes</a>
+                    <a href="{{ admin_url }}orders"><span aria-hidden="true">▤</span> Commandes</a>
                 {% endif %}
                 {% if permissions.manage_products %}
-                    <a href="{{ base_url }}corbeille"><span aria-hidden="true">♻</span> Corbeille</a>
+                    <a href="{{ admin_url }}corbeille"><span aria-hidden="true">♻</span> Corbeille</a>
                 {% endif %}
                 {% if permissions.manage_users %}
-                    <a href="{{ base_url }}users"><span aria-hidden="true">◎</span> Utilisateurs</a>
+                    <a href="{{ admin_url }}users"><span aria-hidden="true">◎</span> Utilisateurs</a>
                 {% endif %}
                 {% if permissions.view_audit_log %}
-                    <a href="{{ base_url }}admin/journal"><span aria-hidden="true">☰</span> Journal</a>
+                    <a href="{{ admin_url }}journal"><span aria-hidden="true">☰</span> Journal</a>
                 {% endif %}
             </nav>
             <div class="sidebar-footer">
                 {% if account.kind|default('guest') == 'staff' %}
-                    <a href="{{ base_url }}profile">Mon profil</a>
-                    <a href="{{ base_url }}logout">Se déconnecter</a>
+                    <a href="{{ admin_url }}profile">Mon profil</a>
+                    <a href="{{ admin_url }}logout">Se déconnecter</a>
                 {% elseif account.kind|default('guest') == 'customer' %}
-                    <form method="post" action="{{ base_url }}deconnexion">
+                    <form method="post" action="{{ user_url }}deconnexion">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                         <button class="btn btn-text btn-sm" type="submit">Se déconnecter</button>
                     </form>
                 {% else %}
-                    <a href="{{ base_url }}login">Se connecter</a>
+                    <a href="{{ admin_url }}login">Se connecter</a>
                 {% endif %}
             </div>
         </aside>

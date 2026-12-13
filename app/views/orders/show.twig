@@ -8,7 +8,7 @@
     </div>
 
     <div class="actions">
-        <a class="btn btn-secondary" href="{{ base_url }}orders">Retour</a>
+        <a class="btn btn-secondary" href="{{ admin_url }}orders">Retour</a>
     </div>
 </div>
 
@@ -74,7 +74,7 @@
                     </p>
                 </div>
             {% else %}
-                <form class="card-body" method="post" action="{{ base_url }}orders/{{ order.id }}/status">
+                <form class="card-body" method="post" action="{{ admin_url }}orders/{{ order.id }}/status">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
                     <div class="field">
