@@ -273,12 +273,17 @@ L’application est séparée en **deux espaces étanches**, plus un accueil pub
 | Espace | Adresses | Qui entre |
 |---|---|---|
 | Public | `/` | tout le monde : choix de l’espace |
-| Personnel | `/admin/login`, `/admin/dashboard`, `/admin/clients`, `/admin/products`, `/admin/categories`, `/admin/orders`, `/admin/users`, `/admin/corbeille`, `/admin/profile`, `/admin/journal` | une session de personnel (`App\Middleware\AuthMiddleware`) ; le journal demande en plus le rôle administrateur |
-| Client | `/user/connexion`, `/user/inscription`, `/user/mot-de-passe-oublie`, `/user/products` | les pages d’authentification sont publiques, le catalogue demande une session client (`App\Middleware\CustomerMiddleware`) |
+| Personnel | `/admin/login`, `/admin/dashboard`, `/admin/clients`, `/admin/products`, `/admin/categories`, `/admin/orders`, `/admin/profile` | une session de personnel (`App\Middleware\AuthMiddleware`) |
+| Personnel, administrateur seulement | `/admin/users`, `/admin/corbeille`, `/admin/journal` | rôle administrateur en plus (`App\Middleware\AdminMiddleware`) ; un gestionnaire reçoit un 403 et ne voit pas ces entrées dans le menu |
+| Client | `/user/connexion`, `/user/inscription`, `/user/mot-de-passe-oublie`, `/user/products`, `/user/commander`, `/user/commandes` | les pages d’authentification sont publiques, le catalogue et les commandes demandent une session client (`App\Middleware\CustomerMiddleware`) |
 
 Une session de personnel n’ouvre pas l’espace client, et inversement. Les anciennes adresses (`/login`, `/dashboard`, `/connexion`, …) redirigent vers leur nouvelle place : voir `HomeController::LEGACY_PATHS`.
 
-Les écrans du personnel sont servis par `App\Controller\VanilaController` (plus `TrashController` et `AuditLogController`), le catalogue client par `App\Controller\CustomerController`, et l’authentification client par `App\Controller\CustomerAuthController`. Les données viennent de la base ; seules les pages `/admin/users` affichent encore un contenu de démonstration, signalé par le bandeau « Mode démonstration ».
+Les écrans du personnel sont servis par `App\Controller\VanilaController` (plus `TrashController` et `AuditLogController`), le catalogue et les commandes du client par `App\Controller\CustomerController`, et l’authentification client par `App\Controller\CustomerAuthController`. Toutes les données viennent de la base.
+
+**Trois rôles, en cercles concentriques** (`App\Utils\Permissions`) : l’utilisateur saisit clients et commandes ; le gestionnaire ajoute produits, catégories et tableau de bord ; l’administrateur a tout cela, plus la création des comptes du personnel, le changement de rôle, l’activation et la désactivation des comptes, le journal des actions sensibles et la corbeille (restauration et suppression définitive). Un compte désactivé (`users.is_active = 0`) garde son mot de passe mais n’ouvre plus de session, et une session déjà ouverte est fermée à la requête suivante.
+
+**Côté client**, le catalogue n’est pas qu’une vitrine : le client passe une commande (`/user/commander`), suit ses commandes et leur historique de statut, corrige son mode, sa date et son adresse de réception tant que la commande n’est pas confirmée, et l’annule — ce qui remet le stock réservé. Les règles d’écriture d’une commande sont partagées avec l’espace du personnel dans `App\Utils\OrderWriter` ; le client de la commande vient toujours de la session, jamais du formulaire. Le paiement en ligne n’est pas fait : la commande naît « en attente de paiement » et l’équipe la fait avancer.
 
 ### Contrat Twig proposé
 
@@ -289,6 +294,8 @@ Les écrans du personnel sont servis par `App\Controller\VanilaController` (plus
 | Catégories | `categories`, `permissions` | Liste, création, modification, suppression |
 | Commandes | `orders`, `lines`, `order`, `permissions` | Liste, détail, création, modification, annulation |
 | Tableau de bord | `stats`, `recentOrders`, `chartData` | Indicateurs réels fournis par le backend |
-| Utilisateurs | `users`, `permissions` | Liste, création, modification de rôle |
+| Utilisateurs | `users`, `roles`, `permissions` | Liste, création, modification de rôle, activation et désactivation |
+| Corbeille | `products`, `clients`, `categories`, `permissions` | Restauration et suppression définitive (administrateur) |
+| Commandes du client | `orders`, `order`, `lines`, `history`, `receptionTypes` | Passage, suivi, réception, annulation |
 
 Les formulaires doivent être reliés aux routes backend correspondantes. Les totaux des commandes sont calculés dans le navigateur uniquement comme aide visuelle ; le backend doit recalculer les montants, vérifier les stocks et contrôler les statuts et permissions.

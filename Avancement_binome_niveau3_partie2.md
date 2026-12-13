@@ -44,7 +44,7 @@ Trois défauts trouvés au début de la séance, tous corrigés depuis :
 
 | # | Étape | Statut | Date de fin |
 |---|---|---|---|
-| 1 | Corbeille et restauration | En cours | 13/12/2026 |
+| 1 | Corbeille et restauration | Terminée | 13/12/2026 |
 | 2 | Alertes du tableau de bord | En cours | 13/12/2026 |
 | 3 | Préférences de l'utilisateur | En cours | 13/12/2026 |
 | 4 | Gestion de la perte de connexion | En cours | 13/12/2026 |
@@ -59,7 +59,7 @@ Trois défauts trouvés au début de la séance, tous corrigés depuis :
 |---|---|---|---|
 | Écran de la corbeille (éléments dont `deleted_at` est rempli) | [x] | 13/12/2026 | ETU 4222 |
 | Restauration d'un élément | [x] | 13/12/2026 | ETU 4222 |
-| Suppression définitive depuis la corbeille, réservée à l'administrateur | [ ] | … | … |
+| Suppression définitive depuis la corbeille, réservée à l'administrateur | [x] | 13/12/2026 | ETU 4222 |
 | Restauration et suppression définitive écrites dans le journal | [x] | 13/12/2026 | ETU 4222 |
 | Règle appliquée aux données liées lors d'une restauration | [x] | 13/12/2026 | ETU 4222 |
 
@@ -69,7 +69,8 @@ Trois défauts trouvés au début de la séance, tous corrigés depuis :
 - La suppression d'un client et celle d'une catégorie faisaient un `DELETE`. Elles font maintenant un `UPDATE … SET deleted_at = …`. Toutes les listes et les fiches ont reçu un `WHERE deleted_at IS NULL`, sinon un élément supprimé continuait d'apparaître.
 - Nouveau contrôleur `App\Controller\TrashController` et vue `app/views/trash/index.twig` : trois tableaux (produits, clients, catégories), la date de suppression, et pour chaque ligne un bouton « Restaurer » en `POST` avec jeton CSRF.
 - Journal : j'ai ajouté l'action `RESTORE` dans `App\Utils\AuditLogger` (constante, libellé, liste des actions connues) ; les suppressions sont passées de `HARD_DELETE` à `SOFT_DELETE`.
-- La suppression définitive n'est pas faite : rien ne sort de la corbeille pour l'instant, donc elle n'est pas journalisée non plus.
+- Suppression définitive : trois routes `POST /admin/corbeille/{products|clients|categories}/{id}/purge`, derrière `AdminMiddleware`, donc un gestionnaire reçoit un 403 et ne voit même pas l'entrée « Corbeille » dans le menu (permission `view_trash`). Chaque purge est journalisée en `HARD_DELETE`.
+- La purge refuse (409) tant qu'une donnée liée existe : un produit cité dans une commande, un client qui a des commandes, une catégorie qui tient encore des produits. La vue affiche alors « purge impossible » à la place du bouton plutôt que de laisser cliquer pour rien. Purger un produit supprime aussi son fichier photo dans `storage/product-photos`, et purger un client emporte ses jetons de vérification et de réinitialisation, qui n'ont plus de compte à rattacher.
 
 **Règle retenue pour les données liées (exemple : restaurer un client restaure-t-il ses commandes ?) et justification :**
 
@@ -87,7 +88,7 @@ Non, pas dans ce projet, pour trois raisons.
 
 D'abord, un vidage automatique supprime pour de bon sans que personne ne décide : sur une pâtisserie qui gère des commandes, effacer un client ou un produit par minuterie fait perdre une information que l'on ne peut plus retrouver. Ensuite, le volume ne le justifie pas : quelques dizaines de lignes par an ne pèsent rien dans SQLite, le seul argument pour un vidage serait la place, et il ne tient pas. Enfin, il faudrait un planificateur (`cron`) qui tourne en dehors de l'application, donc une pièce de plus à installer et à surveiller pour chaque mise en ligne.
 
-Ce que je ferais plutôt : garder la corbeille sans limite et ajouter une **suppression définitive manuelle réservée à l'administrateur**, journalisée. La décision reste humaine et tracée. C'est la fonction non faite de l'étape 1.
+Ce que j'ai fait à la place : la corbeille garde tout sans limite, et la **suppression définitive est manuelle, réservée à l'administrateur** et journalisée. La décision reste humaine et tracée, et elle est refusée tant qu'une donnée liée en dépend.
 
 ---
 
@@ -211,6 +212,55 @@ Ainsi, le dixième essai laisse exactement le même état que le premier, et l'u
 
 ---
 
+## Hors étapes : le rôle de l'administrateur et les commandes du client
+
+Deux ajouts demandés après les quatre étapes, pour que l'application suive la
+définition des rôles du niveau 3.
+
+### A. L'administrateur a toutes ses responsabilités
+
+| Fonction | Fait | Date | Réalisé par |
+|---|---|---|---|
+| Tous les droits du gestionnaire | [x] | 13/12/2026 | ETU 4222 |
+| Création des comptes du personnel depuis l'interface | [x] | 13/12/2026 | ETU 4222 |
+| Modification des rôles | [x] | 13/12/2026 | ETU 4222 |
+| Activation et désactivation des comptes | [x] | 13/12/2026 | ETU 4222 |
+| Journal des actions sensibles | [x] | 13/12/2026 | ETU 4222 |
+| Corbeille : consultation, restauration, suppression définitive | [x] | 13/12/2026 | ETU 4222 |
+
+**Comment je l'ai fait :**
+
+- `App\Utils\Permissions` est réécrit en **trois cercles concentriques** : l'utilisateur saisit clients et commandes ; le gestionnaire ajoute produits, catégories et tableau de bord ; l'administrateur a tout cela **plus** ses propres responsabilités (`manage_users`, `create_users`, `toggle_users`, `view_audit_log`, `view_trash`, `restore_items`, `purge_trash`). Un test vérifie qu'aucune permission du gestionnaire ne manque à l'administrateur, pour que les deux rôles ne puissent pas se mettre à diverger par oubli.
+- Migration `20261213200000_add_user_active_flag.sql` : colonne `is_active` sur `users` (1 par défaut, contrainte `IN (0,1)`, index).
+- Le formulaire `/admin/users/new` était une maquette avec un bouton « Création disponible après intégration backend ». Il écrit maintenant en base : identifiant et téléphone uniques, rôle choisi dans la liste, mot de passe de 8 caractères minimum saisi deux fois, empreinte `password_hash()`. L'action est journalisée en `USER_CREATED`, **sans** le mot de passe (`AuditLogger` refuse ces clés).
+- Activation et désactivation : `POST /admin/users/{id}/etat`, journalisée en `USER_STATUS_CHANGED` avec l'ancien et le nouvel état. Deux garde-fous : un administrateur ne peut pas se désactiver lui-même (409), et le **dernier administrateur actif reste actif** (409) — sinon plus personne ne pourrait gérer les comptes.
+- Un compte désactivé garde son mot de passe valide mais n'ouvre plus de session : la connexion le refuse avec un message explicite et journalise un `LOGIN_FAILED` dont la raison est « compte désactivé ». `AuthMiddleware` relit `is_active` à chaque requête, donc une session déjà ouverte est fermée à la requête suivante — la désactivation prend effet tout de suite.
+- Les routes `/admin/users` et `/admin/corbeille` sont passées sous `AdminMiddleware` : un gestionnaire reçoit un 403 et ne voit ni l'une ni l'autre dans le menu. Vérifié avec `curl` sur une session de gestionnaire.
+
+### B. Le client commande et règle ses commandes
+
+| Fonction | Fait | Date | Réalisé par |
+|---|---|---|---|
+| Passer une commande depuis l'espace client | [x] | 13/12/2026 | ETU 4222 |
+| Liste de ses commandes et suivi du statut | [x] | 13/12/2026 | ETU 4222 |
+| Modifier le mode, la date et l'adresse de réception | [x] | 13/12/2026 | ETU 4222 |
+| Annuler sa commande | [x] | 13/12/2026 | ETU 4222 |
+| Paiement en ligne | [ ] | … | … |
+
+**Comment je l'ai fait :**
+
+- Avant, l'espace client était en lecture seule : le catalogue disait « contactez la pâtisserie ». Il a maintenant `/user/commander`, `/user/commandes` et `/user/commandes/{id}`.
+- Les règles d'écriture d'une commande vivent dans `App\Utils\OrderWriter`, utilisé par les **deux** espaces : validation, réservation du stock dans la même transaction, transitions contrôlées par `OrderStatus`, et une ligne d'historique à chaque étape. Le personnel et le client écrivent donc les mêmes commandes avec les mêmes règles, au lieu de deux codes qui divergent.
+- **Le client de la commande vient de la session, jamais du formulaire.** Un `customer_id` glissé dans la requête est ignoré : un test le vérifie. Chaque lecture et chaque écriture d'une commande passe l'identifiant du client en condition `SQL`, donc ouvrir la commande d'un autre donne un 404 et l'annuler un 400.
+- Le formulaire ne propose que ce qui est réellement commandable (`available = 1`, `quantity > 0`, catégorie active) et borne chaque quantité au stock. Une commande au-dessus du stock est refusée avec la saisie conservée et le stock inchangé ; une livraison sans adresse ni téléphone est refusée.
+- Réception modifiable **seulement tant que la commande n'est pas confirmée** (`EN_ATTENTE_PAIEMENT`, `EN_ATTENTE_CONFIRMATION`) ; après, c'est à l'équipe. Le changement laisse une ligne dans le suivi de la commande, pour que l'équipe voie que le client a changé d'avis.
+- L'annulation remet les quantités réservées en stock, est refusée deux fois de suite (donc le stock n'est jamais rendu en double) et est journalisée en `ORDER_STATUS_CHANGED` avec `origine: espace client`.
+- **Non fait :** le paiement. La table `payments` existe depuis le niveau 2 mais aucun écran ne s'en sert ; la commande naît « en attente de paiement » et c'est l'équipe qui la fait avancer.
+
+**Vérifié à la main, sur l'application qui tourne :** inscription et connexion d'un client de test, commande de 2 « Forêt noire » (stock passé de 5 à 3), refus d'une livraison sans adresse, passage du retrait à la livraison, 404 sur la commande d'un autre client, puis annulation (stock revenu à 5, trois lignes dans le suivi). Les comptes de test ont été supprimés après.
+
+---
+
 ## Étape 5 : Contrôle qualité final
 
 - [x] Aucun secret (mot de passe, clé, identifiant de messagerie) dans le dépôt Git
@@ -223,18 +273,18 @@ Ainsi, le dixième essai laisse exactement le même état que le premier, et l'u
 **Comment je l'ai vérifié :**
 
 - **Secrets :** `.env`, `app/config/config.php` et `database.sqlite` sont dans `.gitignore` ; `git ls-files` ne montre que `.env.example`, qui ne contient que des noms de variables. Aucun mot de passe en clair dans le code ; les mots de passe sont des empreintes `password_hash()`, et `AuditLogger` refuse d'écrire dans le journal une quinzaine de clés sensibles (mot de passe, jeton, CSRF…).
-- **Droits sur chaque route :** c'est la plus grosse correction de la séance. Les pages de gestion sont passées derrière `App\Middleware\AuthMiddleware` (session de personnel exigée), le journal garde en plus `AdminMiddleware` (rôle administrateur), et l'espace client est fermé par `CustomerMiddleware`. J'ai aussi supprimé le repli permissif qui donnait le rôle `gestionnaire` à un visiteur anonyme. Vérifié route par route avec `curl` (anonyme, personnel, client) et par des tests automatisés sur les trois gardes.
-- **Base recréée de zéro :** `php runway migrate` sur un fichier SQLite vide applique les **10 migrations** sans erreur. Chaque migration a sa paire MySQL quand la syntaxe diffère.
-- **Tests automatisés :** **138 tests, 486 assertions, tous verts**, et **PHPStan niveau 8 sans erreur**. J'ai ajouté des tests sur la corbeille et ses cascades, les alertes et leurs seuils, les préférences, le renvoi sans doublon, les trois gardes d'accès, les redirections des anciennes adresses et le catalogue client.
+- **Droits sur chaque route :** c'est la plus grosse correction de la séance. Les pages de gestion sont passées derrière `App\Middleware\AuthMiddleware` (session de personnel exigée) ; le journal, la corbeille et la gestion des utilisateurs gardent en plus `AdminMiddleware` (rôle administrateur) ; l'espace client est fermé par `CustomerMiddleware`. J'ai aussi supprimé le repli permissif qui donnait le rôle `gestionnaire` à un visiteur anonyme. Vérifié route par route avec `curl` (anonyme, personnel, client) et par des tests automatisés sur les trois gardes.
+- **Base recréée de zéro :** `php runway migrate` sur un fichier SQLite vide applique les **12 migrations** sans erreur. Chaque migration a sa paire MySQL quand la syntaxe diffère.
+- **Tests automatisés :** **180 tests, 605 assertions, tous verts**, et **PHPStan niveau 8 sans erreur**. J'ai ajouté des tests sur la corbeille et ses cascades, la suppression définitive et ses refus, les comptes du personnel (création, désactivation, refus de connexion d'un compte désactivé), les commandes passées depuis l'espace client, les alertes et leurs seuils, les préférences, le renvoi sans doublon, les trois gardes d'accès, les redirections des anciennes adresses et le catalogue client.
 - **Non fait :** la relecture à deux sur téléphone et ordinateur (à faire avec TiantsoaMelissa), et la liste des fonctions non terminées dans le `README` — le `README` décrit les deux espaces et l'installation, mais pas encore cette liste.
 
 **Faiblesses connues du projet, expliquées honnêtement :**
 
 1. **Aucun e-mail n'est envoyé.** Les liens de vérification et de réinitialisation s'affichent à l'écran. C'est pratique pour une démonstration, mais ça veut dire que la vérification d'adresse ne prouve rien : celui qui s'inscrit voit le lien, même avec l'adresse de quelqu'un d'autre.
 2. **Pas de limite au nombre d'essais.** Ni sur la connexion, ni sur le renvoi de lien. Les échecs sont journalisés, mais rien ne ralentit un essai de mots de passe en série.
-3. **Pas de suppression définitive.** La corbeille se remplit sans jamais pouvoir être vidée ; c'est volontaire pour l'instant, mais incomplet.
+3. **La suppression définitive est bloquée par les liens.** Un produit déjà commandé, un client qui a des commandes et une catégorie qui tient des produits ne peuvent pas être purgés : la corbeille les garde. C'est voulu — effacer ces lignes casserait l'historique des commandes — mais cela veut dire que la corbeille ne se vide jamais complètement.
 4. **Pas de traduction, pas de gestion hors ligne.** Les deux étapes les plus visibles de cette partie 2 restent à faire côté interface.
-5. **Les pages `/admin/users` sont encore de la démonstration** : la liste et le formulaire d'ajout d'utilisateur ne sont pas branchés à la base ; un compte de personnel se crée en ligne de commande (`php runway user:create`). Seul le changement de rôle est réel.
+5. **Pas de modification ni de suppression d'un compte du personnel** : l'administrateur crée un compte, change son rôle et le désactive, mais il ne peut pas corriger un identifiant ou un téléphone déjà saisi, ni réinitialiser le mot de passe de quelqu'un d'autre. La désactivation tient lieu de suppression, ce qui garde la trace des actions passées.
 6. **Les alertes ne renvoient pas vers des listes filtrées** et n'ont pas d'icône, comme indiqué à l'étape 2.
 7. **Le tri alphabétique de SQLite ignore les accents** (« Éclair » passe après « Forêt noire ») : sans extension ICU, l'ordre suit les octets UTF-8. Visible dans le catalogue.
 8. **L'environnement de test est particulier :** le PHP de ma machine n'a pas `pdo_sqlite` et l'image `php:8-alpine` du `docker-compose.yml` n'a pas `mbstring`. Sans `pdo_sqlite`, 20 tests sont ignorés au lieu d'échouer — il faut une image qui a les deux pour voir la suite complète.
@@ -250,25 +300,25 @@ Ainsi, le dixième essai laisse exactement le même état que le premier, et l'u
 
 **Précisions :**
 
-- Historique : un commit par thème, message en une phrase qui dit ce que le commit change (corbeille, alertes, préférences, renvoi sans doublon, séparation des espaces).
+- Historique : un commit par thème, message en une phrase qui dit ce que le commit change (corbeille, alertes, préférences, renvoi sans doublon, séparation des espaces, droits de l'administrateur, commandes du client).
 - `README` : la section « Frontend VANILA » décrit les deux espaces, les adresses et les gardes d'accès, et l'installation est à jour. Il manque les **comptes de démonstration** et la liste des fonctions non terminées, donc la case reste décochée.
-- Le projet n'a **pas** de `schema.sql` ni de `seed.sql` : le schéma vit dans `migrations/` (10 fichiers appliqués par `php runway migrate`, avec leur équivalent MySQL). À voir avec l'enseignant si un `schema.sql` est attendu en plus.
+- Le projet n'a **pas** de `schema.sql` ni de `seed.sql` : le schéma vit dans `migrations/` (12 fichiers appliqués par `php runway migrate`, avec leur équivalent MySQL). À voir avec l'enseignant si un `schema.sql` est attendu en plus.
 - Note de recherche : partie commune du binôme, pas touchée pendant cette séance.
 
 **Scénario de démonstration du niveau 3 réalisé sans erreur :**
 
 - [ ] Demander la réinitialisation d'un mot de passe et suivre le lien reçu
 - [x] Vérifier une adresse e-mail à l'inscription
-- [ ] Changer le statut d'une commande et consulter son historique
+- [x] Changer le statut d'une commande et consulter son historique
 - [x] Supprimer un élément, le retrouver dans la corbeille, puis le restaurer
 - [x] Montrer une alerte de stock bas et suivre son lien vers la liste filtrée
 - [ ] Changer la langue et vérifier qu'elle est conservée après reconnexion
 - [x] Consulter le journal en tant qu'administrateur et y retrouver les actions précédentes
 - [ ] Simuler une perte de connexion pendant un envoi de formulaire
 
-Ce que j'ai réellement déroulé pendant la séance : inscription d'un compte client, renvoi puis clic du lien de vérification, connexion au catalogue ; suppression d'une catégorie avec ses produits, puis restauration en vérifiant qu'un produit supprimé avant n'est pas revenu ; affichage de l'alerte de stock bas sur le tableau de bord (mais son lien mène à la fiche du produit, pas à une liste filtrée) ; ouverture du journal en administrateur. Les quatre autres points ne sont pas démontrables en l'état : la langue et la perte de connexion ne sont pas faites, et la réinitialisation de mot de passe comme l'historique de statut n'ont été vérifiés que par les tests automatisés, pas déroulés à l'écran.
+Ce que j'ai réellement déroulé pendant la séance : inscription d'un compte client, renvoi puis clic du lien de vérification, connexion au catalogue ; commande depuis l'espace client, changement de réception puis annulation, avec les trois lignes de suivi affichées dans le détail de la commande ; suppression d'une catégorie avec ses produits, puis restauration en vérifiant qu'un produit supprimé avant n'est pas revenu ; suppression définitive d'un élément de la corbeille et refus de celle d'un client qui a des commandes ; création d'un compte de personnel, désactivation, puis tentative de connexion refusée ; affichage de l'alerte de stock bas sur le tableau de bord (mais son lien mène à la fiche du produit, pas à une liste filtrée) ; ouverture du journal en administrateur, où toutes ces actions apparaissent. Les trois points restants ne sont pas démontrables en l'état : la langue et la perte de connexion ne sont pas faites, et la réinitialisation de mot de passe n'a été vérifiée que par les tests automatisés, pas déroulée à l'écran.
 
-**Adresse du dernier commit :** https://github.com/TiantsoaMelissa/VANILA-4191-4222/commit/d342feb — « Separe l'espace du personnel sous slash admin et l'espace client sous slash user » (13/12/2026). Les commits de la séance ne sont pas encore poussés sur le dépôt distant.
+**Adresse du dernier commit :** https://github.com/TiantsoaMelissa/VANILA-4191-4222/commit/7b3aeb2 — « Remplit le suivi d'avancement du niveau 3 partie 2 » (13/12/2026). Les commits de la séance ne sont pas encore poussés sur le dépôt distant.
 
 ---
 
@@ -284,6 +334,8 @@ Une ligne par usage significatif (génération de code, correction d'erreur, exp
 | 3 | Claude Code (Claude Opus 5) | Table des préférences et formulaire sur le profil | Trois envois successifs du formulaire en vérifiant qu'une seule ligne existe en base, plus 8 tests | Choisi des préférences réellement branchées (pagination, tri, alertes) plutôt que des réglages décoratifs ; valeurs hors liste ignorées |
 | 4 | Claude Code (Claude Opus 5) | Renvoyer le lien de vérification sans créer de doublon | Quatre renvois de suite avec comptage des lignes et comparaison des empreintes de jetons, plus 6 tests | Imposé la même réponse pour une adresse connue et inconnue, pour ne pas révéler qui est inscrit |
 | 5 | Claude Code (Claude Opus 5) | Séparer l'espace du personnel (`/admin`) de l'espace client (`/user`) | Testé chaque route en anonyme, en personnel et en client ; 17 tests sur les gardes et les redirections | Demandé des redirections depuis les anciennes adresses pour ne pas casser les liens déjà partagés, et une vraie coquille visuelle pour le client au lieu du menu d'administration |
+| Hors étapes | Claude Code (Claude Opus 5) | Donner à l'administrateur ses responsabilités : création des comptes, désactivation, suppression définitive depuis la corbeille | Testé en gestionnaire (403 partout) puis en administrateur ; compte créé, désactivé, connexion refusée, journal relu ; 27 tests ajoutés | Imposé les deux garde-fous que l'IA n'avait pas prévus : un administrateur ne peut pas se désactiver lui-même, et le dernier administrateur actif reste actif ; demandé que `AuthMiddleware` relise `is_active` pour que la désactivation ferme une session déjà ouverte |
+| Hors étapes | Claude Code (Claude Opus 5) | Permettre au client de commander et de régler ses commandes depuis `/user` | Parcours complet à la main (commande, stock réservé, changement de réception, annulation, stock rendu) + 16 tests, dont l'accès à la commande d'un autre client | Exigé que les règles d'écriture soient partagées avec le personnel dans une seule classe (`OrderWriter`) au lieu d'être recopiées, et que le client de la commande vienne de la session et jamais du formulaire |
 
 **Un exemple où la réponse de l'IA était fausse ou inadaptée, et la façon de le repérer :**
 
@@ -312,7 +364,7 @@ Une ligne par séance de travail.
 
 | Date | Durée | Réalisé | Reste à faire | Blocages |
 |---|---|---|---|---|
-| 13/12/2026 | ≈ 2 h 30 | Correction des trois défauts de la partie 1 (pages non protégées, formulaire de catégorie, CSRF des catégories) ; corbeille avec restauration et règles de cascade ; alertes de stock bas et de commandes en retard avec seuils configurables ; préférences enregistrées en base ; renvoi du lien de vérification sans doublon ; séparation de `/admin` et `/user` ; 138 tests et PHPStan niveau 8 au vert | Suppression définitive réservée à l'administrateur ; icônes et liens filtrés sur les alertes ; choix de la langue ; gestion de la perte de connexion côté navigateur ; comptes de démonstration et liste des fonctions non terminées dans le `README` ; relecture à deux sur téléphone | `pdo_sqlite` absent du PHP de la machine et `mbstring` absent de l'image Docker du projet : il a fallu construire une image de test contenant les deux pour lancer la suite complète |
+| 13/12/2026 | ≈ 3 h 30 | Correction des trois défauts de la partie 1 (pages non protégées, formulaire de catégorie, CSRF des catégories) ; corbeille avec restauration, règles de cascade et suppression définitive réservée à l'administrateur ; gestion réelle des comptes du personnel (création, rôle, activation) ; commandes passées, modifiées et annulées depuis l'espace client ; alertes de stock bas et de commandes en retard avec seuils configurables ; préférences enregistrées en base ; renvoi du lien de vérification sans doublon ; séparation de `/admin` et `/user` ; 180 tests et PHPStan niveau 8 au vert | Icônes et liens filtrés sur les alertes ; paiement en ligne des commandes ; choix de la langue ; gestion de la perte de connexion côté navigateur ; comptes de démonstration et liste des fonctions non terminées dans le `README` ; relecture à deux sur téléphone | `pdo_sqlite` absent du PHP de la machine et `mbstring` absent de l'image Docker du projet : il a fallu construire une image de test contenant les deux pour lancer la suite complète |
 
 ---
 
@@ -320,14 +372,14 @@ Une ligne par séance de travail.
 
 | Membre | Principales contributions |
 |---|---|
-| Membre 1 (ETU 1) — alintsoa05 | Contrôle d'accès et séparation des deux espaces (`/admin`, `/user`) ; corbeille et règles de restauration des données liées ; alertes du tableau de bord et seuils de configuration ; préférences utilisateur en base ; renvoi du lien de vérification sans doublon ; tests automatisés (138) et analyse statique niveau 8 ; mise à jour du `README` |
+| Membre 1 (ETU 1) — alintsoa05 | Contrôle d'accès, rôles concentriques et séparation des deux espaces (`/admin`, `/user`) ; corbeille, règles de restauration des données liées et suppression définitive réservée à l'administrateur ; gestion des comptes du personnel (création, rôle, activation et désactivation) ; commandes depuis l'espace client (passage, réception, annulation) avec les règles d'écriture partagées dans `OrderWriter` ; alertes du tableau de bord et seuils de configuration ; préférences utilisateur en base ; renvoi du lien de vérification sans doublon ; tests automatisés (180) et analyse statique niveau 8 ; mise à jour du `README` |
 | Membre 2 (ETU 2) — TiantsoaMelissa | … |
 
 ---
 
 ## Bilan final du projet
 
-**Points réussis :** L'application est fermée correctement : plus une seule page de gestion accessible sans session, deux espaces étanches, et un journal qui enregistre réellement qui a fait quoi. La corbeille fonctionne avec des règles de données liées réfléchies, pas seulement un drapeau `deleted_at` posé sur une table. Le tableau de bord ne ment plus : tous ses chiffres viennent de la base. Et la suite de tests, passée de 88 à 138 cas avec PHPStan au niveau 8, permet de modifier le code sans croiser les doigts — c'est elle qui a rattrapé la moitié de mes erreurs.
+**Points réussis :** L'application est fermée correctement : plus une seule page de gestion accessible sans session, deux espaces étanches, et un journal qui enregistre réellement qui a fait quoi. La corbeille fonctionne avec des règles de données liées réfléchies, pas seulement un drapeau `deleted_at` posé sur une table. Le tableau de bord ne ment plus : tous ses chiffres viennent de la base. Les rôles suivent enfin l'énoncé : l'administrateur crée et désactive les comptes du personnel et vide la corbeille, le gestionnaire ne voit ni l'un ni l'autre, et le client commande lui-même au lieu d'appeler la boutique. Et la suite de tests, passée de 88 à 180 cas avec PHPStan au niveau 8, permet de modifier le code sans croiser les doigts — c'est elle qui a rattrapé la moitié de mes erreurs.
 
 **Difficultés principales du projet :** Deux de nature différente. D'abord l'environnement : extensions PHP manquantes sur la machine comme dans le conteneur, ce qui donne des tests silencieusement ignorés et du code qui plante seulement chez les autres. Ensuite la cohérence : renommer les adresses en deux espaces a touché une quarantaine de fichiers (gabarits, redirections, tests), et le moindre lien oublié faisait sortir l'utilisateur de son espace. C'est là que les tests et une vérification route par route ont servi le plus.
 
