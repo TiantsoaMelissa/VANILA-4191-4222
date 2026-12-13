@@ -71,6 +71,7 @@ $router->group('', function (Router $router) use ($config) {
     $router->get('/orders/@id:[0-9]+', [VanilaController::class, 'orderDetail']);
     $router->post('/orders', [VanilaController::class, 'createOrder']);
     $router->post('/orders/cancel', [VanilaController::class, 'cancelOrder']);
+    $router->post('/orders/@id:[0-9]+/status', [VanilaController::class, 'updateOrderStatus']);
 
     // Tableau de bord et profil
     $router->get('/dashboard', [VanilaController::class, 'dashboard']);

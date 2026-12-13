@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Model\Category;
 use App\Utils\AuditLogger;
 use App\Utils\CurrentUser;
+use App\Utils\OrderStatus;
 use App\Utils\Permissions;
 use flight\database\SimplePdo;
 use flight\Engine;
@@ -208,6 +209,73 @@ class VanilaController
     private function getRowData($row): array
     {
         return is_array($row) ? $row : $row->getData();
+    }
+
+    /**
+     * Historique des changements de statut d'une commande, du plus récent au
+     * plus ancien.
+     *
+     * @return array<int,array<string,string>>
+     */
+    private function orderStatusHistory(int $orderId): array
+    {
+        $rows = $this->database()->fetchAll(
+            'SELECT old_status, new_status, changed_by_type, changed_by_id,
+                    changed_by_label, comment, created_at
+             FROM order_status_history
+             WHERE order_id = ?
+             ORDER BY created_at DESC, id DESC',
+            [$orderId]
+        );
+
+        $actorNames = [
+            AuditLogger::ACTOR_USER => 'Personnel',
+            AuditLogger::ACTOR_CUSTOMER => 'Client',
+            AuditLogger::ACTOR_ANONYMOUS => 'Visiteur anonyme',
+            AuditLogger::ACTOR_SYSTEM => 'Système',
+        ];
+
+        $history = [];
+
+        foreach ($rows as $row) {
+            $data = $this->getRowData($row);
+
+            $actorType = (string) ($data['changed_by_type'] ?? AuditLogger::ACTOR_SYSTEM);
+            $actorLabel = (string) ($data['changed_by_label'] ?? '');
+            $actor = $actorNames[$actorType] ?? $actorType;
+
+            if ($actorLabel !== '') {
+                $actor .= ' · ' . $actorLabel;
+            } elseif (isset($data['changed_by_id']) && $data['changed_by_id'] !== null) {
+                $actor .= ' #' . (int) $data['changed_by_id'];
+            }
+
+            $oldStatus = (string) ($data['old_status'] ?? '');
+
+            $history[] = [
+                'old_status' => $oldStatus === '' ? '—' : OrderStatus::label($oldStatus),
+                'new_status' => OrderStatus::label((string) ($data['new_status'] ?? '')),
+                'actor' => $actor,
+                'comment' => (string) ($data['comment'] ?? ''),
+                'created_at' => $this->formatDateTime($data['created_at'] ?? null),
+            ];
+        }
+
+        return $history;
+    }
+
+    /**
+     * @param mixed $value
+     */
+    private function formatDateTime($value): string
+    {
+        if (!is_string($value) || $value === '') {
+            return '';
+        }
+
+        $timestamp = strtotime($value);
+
+        return $timestamp === false ? '' : date('d/m/Y H:i', $timestamp);
     }
 
     /**
@@ -1560,16 +1628,6 @@ public function orders(): void
 
     $orders = [];
 
-    $statusLabels = [
-        'EN_ATTENTE_PAIEMENT' => 'En attente de paiement',
-        'EN_ATTENTE_CONFIRMATION' => 'En attente de confirmation',
-        'CONFIRMEE' => 'Confirmée',
-        'EN_PREPARATION' => 'En préparation',
-        'PRETE' => 'Prête',
-        'TERMINEE' => 'Terminée',
-        'ANNULEE' => 'Annulée',
-    ];
-
     foreach ($rows as $row) {
         $data = $this->getRowData($row);
 
@@ -1580,7 +1638,7 @@ public function orders(): void
             'order_date' => $this->formatDate($data['order_date'] ?? null),
             'pickup' => $this->formatDate($data['reception_date'] ?? null),
             'total' => number_format((int) $data['total_price'], 0, ',', ' ') . ' Ar',
-            'status' => $statusLabels[$data['status']] ?? $data['status'],
+            'status' => OrderStatus::label((string) ($data['status'] ?? '')),
         ];
     }
 
@@ -1608,7 +1666,64 @@ public function cancelOrder(): void
         return;
     }
 
+    $comment = trim((string) ($data['comment'] ?? ''));
+
+    $this->applyOrderStatusChange(
+        $orderId,
+        OrderStatus::ANNULEE,
+        $comment === '' ? null : $comment,
+        '/orders'
+    );
+}
+
+/**
+ * Change le statut d'une commande depuis son détail.
+ *
+ * La transition demandée est validée côté serveur contre OrderStatus.
+ */
+public function updateOrderStatus(string $id): void
+{
+    $orderId = (int) $id;
+
+    $data = $this->app->request()->data->getData();
+
+    if (!$this->checkCsrf($data)) {
+        $this->app->halt(403, 'Jeton de sécurité invalide.');
+        return;
+    }
+
+    $newStatus = strtoupper(trim((string) ($data['status'] ?? '')));
+
+    if (!OrderStatus::exists($newStatus)) {
+        $this->app->halt(400, 'Statut inconnu.');
+        return;
+    }
+
+    $comment = trim((string) ($data['comment'] ?? ''));
+
+    $this->applyOrderStatusChange(
+        $orderId,
+        $newStatus,
+        $comment === '' ? null : $comment,
+        '/orders/' . $orderId
+    );
+}
+
+/**
+ * Applique un changement de statut : contrôle de la transition, remise en
+ * stock à l'annulation, écriture de l'historique et du journal d'audit.
+ *
+ * Tout se joue dans une seule transition SQL : si l'historique ne peut pas
+ * être écrit, le statut n'est pas modifié non plus.
+ */
+private function applyOrderStatusChange(
+    int $orderId,
+    string $newStatus,
+    ?string $comment,
+    string $redirectTo
+): void {
     $db = $this->database();
+    $oldStatus = '';
 
     try {
         $db->beginTransaction();
@@ -1623,57 +1738,99 @@ public function cancelOrder(): void
         }
 
         $orderData = $this->getRowData($order);
+        $oldStatus = strtoupper((string) ($orderData['status'] ?? ''));
 
-        if (($orderData['status'] ?? '') === 'ANNULEE') {
-            throw new \InvalidArgumentException('Cette commande est déjà annulée.');
-        }
-
-        $lines = $db->fetchAll(
-            'SELECT product_id, quantity
-             FROM order_lines
-             WHERE order_id = ?',
-            [$orderId]
-        );
-
-        foreach ($lines as $line) {
-            $lineData = $this->getRowData($line);
-
-            $db->runQuery(
-                'UPDATE products
-                 SET quantity = quantity + ?
-                 WHERE id = ?',
-                [
-                    (int) $lineData['quantity'],
-                    (int) $lineData['product_id'],
-                ]
+        if ($oldStatus === $newStatus) {
+            throw new \InvalidArgumentException(
+                'Cette commande est déjà « ' . OrderStatus::label($newStatus) . ' ».'
             );
         }
 
+        if (!OrderStatus::canTransition($oldStatus, $newStatus)) {
+            throw new \InvalidArgumentException(
+                'Transition refusée : « ' . OrderStatus::label($oldStatus)
+                . ' » ne peut pas devenir « ' . OrderStatus::label($newStatus) . ' ».'
+            );
+        }
+
+        // L'annulation remet les quantités réservées en stock.
+        if ($newStatus === OrderStatus::ANNULEE) {
+            $lines = $db->fetchAll(
+                'SELECT product_id, quantity
+                 FROM order_lines
+                 WHERE order_id = ?',
+                [$orderId]
+            );
+
+            foreach ($lines as $line) {
+                $lineData = $this->getRowData($line);
+
+                $db->runQuery(
+                    'UPDATE products
+                     SET quantity = quantity + ?
+                     WHERE id = ?',
+                    [
+                        (int) $lineData['quantity'],
+                        (int) $lineData['product_id'],
+                    ]
+                );
+            }
+        }
+
         $db->runQuery(
-            "UPDATE orders SET status = 'ANNULEE' WHERE id = ?",
-            [$orderId]
+            'UPDATE orders SET status = ? WHERE id = ?',
+            [$newStatus, $orderId]
+        );
+
+        $actor = $this->currentUser->actor();
+
+        $db->runQuery(
+            'INSERT INTO order_status_history
+                (order_id, old_status, new_status, changed_by_type, changed_by_id, changed_by_label, comment, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+                $orderId,
+                $oldStatus,
+                $newStatus,
+                $actor['type'],
+                $actor['id'],
+                $actor['label'],
+                $comment,
+                date('Y-m-d H:i:s'),
+            ]
         );
 
         $db->commit();
-
-        $this->app->redirect('/orders');
-
     } catch (\InvalidArgumentException $e) {
         if ($db->inTransaction()) {
             $db->rollBack();
         }
 
         $this->app->halt(400, $e->getMessage());
-
+        return;
     } catch (\Throwable $e) {
         if ($db->inTransaction()) {
             $db->rollBack();
         }
 
-        error_log('Erreur annulation commande : ' . $e->getMessage());
+        error_log('Erreur changement de statut de commande : ' . $e->getMessage());
 
-        $this->app->halt(500, 'Une erreur est survenue lors de l’annulation.');
+        $this->app->halt(500, 'Une erreur est survenue lors du changement de statut.');
+        return;
     }
+
+    $this->audit(
+        AuditLogger::ACTION_ORDER_STATUS_CHANGED,
+        'orders',
+        $orderId,
+        [
+            'ancien_statut' => $oldStatus,
+            'nouveau_statut' => $newStatus,
+            'commentaire' => $comment,
+        ]
+    );
+
+    $this->app->redirect($redirectTo);
 }
 
 
@@ -1857,6 +2014,25 @@ public function createOrder(): void
 
         $orderId = (int) $db->lastInsertId();
 
+        // Première ligne d'historique : la commande naît sans statut précédent.
+        $creator = $this->currentUser->actor();
+
+        $db->runQuery(
+            'INSERT INTO order_status_history
+                (order_id, old_status, new_status, changed_by_type, changed_by_id, changed_by_label, comment, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+                $orderId,
+                null,
+                OrderStatus::EN_ATTENTE_PAIEMENT,
+                $creator['type'],
+                $creator['id'],
+                $creator['label'],
+                'Création de la commande',
+                date('Y-m-d H:i:s'),
+            ]
+        );
+
         foreach ($selectedProducts as $product) {
             $db->runQuery(
                 'INSERT INTO order_lines
@@ -1952,33 +2128,28 @@ public function orderDetail(string $id): void
         ];
     }
 
-    $statuses = [
-        'EN_ATTENTE_PAIEMENT' => 'En attente de paiement',
-        'EN_ATTENTE_CONFIRMATION' => 'En attente de confirmation',
-        'CONFIRMEE' => 'Confirmée',
-        'EN_PREPARATION' => 'En préparation',
-        'PRETE' => 'Prête',
-        'TERMINEE' => 'Terminée',
-        'ANNULEE' => 'Annulée',
-    ];
-
-    $status = $data['status'] ?? '';
+    $status = strtoupper((string) ($data['status'] ?? ''));
     $receptionType = $data['reception_type'] ?? '';
 
     $this->render('orders/show', 'Détail de la commande', [
         'order' => [
+            'id' => $id,
             'number' => 'VNL-' . str_pad((string) $id, 4, '0', STR_PAD_LEFT),
             'client' => $data['username'] ?? '',
             'phone' => $data['telephone'] ?? '',
-            'order_date' => date('d/m/Y H:i', strtotime($data['order_date'])),
-            'pickup' => date('d/m/Y H:i', strtotime($data['reception_date'])),
+            'order_date' => $this->formatDateTime($data['order_date'] ?? null),
+            'pickup' => $this->formatDateTime($data['reception_date'] ?? null),
             'reception_type' => $receptionType,
             'delivery_address' => $data['delivery_address'] ?? '',
             'delivery_phone' => $data['delivery_phone'] ?? '',
             'delivery_instructions' => $data['delivery_instructions'] ?? '',
-            'status' => $statuses[$status] ?? $status,
+            'status_key' => $status,
+            'status' => OrderStatus::label($status),
+            'is_final' => OrderStatus::isFinal($status),
         ],
         'lines' => $lines,
+        'transitions' => OrderStatus::allowedTransitionsWithLabels($status),
+        'history' => $this->orderStatusHistory($id),
         'csrf_token' => $this->csrfToken(),
         'demoData' => false,
     ]);

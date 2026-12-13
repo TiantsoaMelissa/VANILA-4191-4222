@@ -7,6 +7,7 @@ namespace Tests\Unit;
 use App\Controller\VanilaController;
 use App\Utils\AuditLogger;
 use App\Utils\CurrentUser;
+use App\Utils\OrderStatus;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
@@ -525,5 +526,258 @@ class VanilaControllerTraceabilityTest extends TestCase
             ->updateUserRole('12');
 
         $this->assertSame([], $this->writes);
+    }
+
+    /*
+     * ÉTAPE 4 — HISTORIQUE DES STATUTS
+     */
+
+    public function testAllowedStatusChangeWritesHistoryAndJournal(): void
+    {
+        $this->signIn();
+        $this->rows['FROM orders'] = new Collection([
+            'id' => 7,
+            'status' => OrderStatus::CONFIRMEE,
+        ]);
+
+        $app = $this->engine([
+            'csrf_token' => 'tok',
+            'status' => OrderStatus::EN_PREPARATION,
+            'comment' => 'Four lancé',
+        ]);
+
+        $app->expects($this->once())->method('redirect')->with('/orders/7');
+        $app->expects($this->never())->method('halt');
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->updateOrderStatus('7');
+
+        $update = $this->writesMatching('UPDATE orders SET status');
+
+        $this->assertCount(1, $update);
+        $this->assertSame([OrderStatus::EN_PREPARATION, 7], $update[0]['params']);
+
+        $history = $this->writesMatching('INSERT INTO order_status_history');
+
+        $this->assertCount(1, $history);
+        $this->assertSame(7, $history[0]['params'][0]);
+        $this->assertSame(OrderStatus::CONFIRMEE, $history[0]['params'][1]);
+        $this->assertSame(OrderStatus::EN_PREPARATION, $history[0]['params'][2]);
+        $this->assertSame(AuditLogger::ACTOR_USER, $history[0]['params'][3]);
+        $this->assertSame(3, $history[0]['params'][4]);
+        $this->assertSame('mia', $history[0]['params'][5]);
+        $this->assertSame('Four lancé', $history[0]['params'][6]);
+        $this->assertNotSame('', (string) $history[0]['params'][7]);
+
+        $journal = $this->writesMatching('INSERT INTO audit_logs');
+
+        $this->assertCount(1, $journal);
+        $this->assertSame(AuditLogger::ACTION_ORDER_STATUS_CHANGED, $journal[0]['params'][0]);
+        $this->assertSame(
+            [
+                'ancien_statut' => OrderStatus::CONFIRMEE,
+                'nouveau_statut' => OrderStatus::EN_PREPARATION,
+                'commentaire' => 'Four lancé',
+            ],
+            json_decode((string) $journal[0]['params'][6], true)
+        );
+    }
+
+    public function testCreatingAnOrderOpensItsStatusHistory(): void
+    {
+        $this->signIn();
+        $this->rows['FROM customers'] = new Collection(['id' => 4]);
+        $this->rows['FROM products'] = new Collection([
+            'id' => 1,
+            'name' => 'Éclair',
+            'price' => 5000,
+            'quantity' => 10,
+        ]);
+
+        $app = $this->engine([
+            'csrf_token' => 'tok',
+            'client_id' => '4',
+            'reception_type' => 'RETRAIT',
+            'reception_date' => '2026-12-20 10:00',
+            'quantities' => ['1' => '2'],
+        ]);
+
+        $app->expects($this->once())->method('redirect')->with('/orders/7');
+        $app->expects($this->never())->method('halt');
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->createOrder();
+
+        $history = $this->writesMatching('INSERT INTO order_status_history');
+
+        $this->assertCount(1, $history);
+        $this->assertSame(7, $history[0]['params'][0]);
+        $this->assertNull($history[0]['params'][1]);
+        $this->assertSame(OrderStatus::EN_ATTENTE_PAIEMENT, $history[0]['params'][2]);
+        $this->assertSame(AuditLogger::ACTOR_USER, $history[0]['params'][3]);
+        $this->assertSame('Création de la commande', $history[0]['params'][6]);
+    }
+
+    public function testForbiddenTransitionChangesNothing(): void
+    {
+        $this->signIn();
+        $this->rows['FROM orders'] = new Collection([
+            'id' => 7,
+            'status' => OrderStatus::EN_ATTENTE_PAIEMENT,
+        ]);
+
+        $app = $this->engine([
+            'csrf_token' => 'tok',
+            'status' => OrderStatus::TERMINEE,
+        ]);
+
+        $app->expects($this->once())
+            ->method('halt')
+            ->with(400, $this->stringContains('Transition refusée'));
+        $app->expects($this->never())->method('redirect');
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->updateOrderStatus('7');
+
+        $this->assertSame([], $this->writesMatching('UPDATE orders SET status'));
+        $this->assertSame([], $this->writesMatching('INSERT INTO order_status_history'));
+        $this->assertSame([], $this->writesMatching('INSERT INTO audit_logs'));
+    }
+
+    public function testAFinalStatusCannotBeLeft(): void
+    {
+        $this->signIn();
+        $this->rows['FROM orders'] = new Collection([
+            'id' => 7,
+            'status' => OrderStatus::ANNULEE,
+        ]);
+
+        $app = $this->engine([
+            'csrf_token' => 'tok',
+            'status' => OrderStatus::CONFIRMEE,
+        ]);
+
+        $app->expects($this->once())->method('halt')->with(400, $this->anything());
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->updateOrderStatus('7');
+
+        $this->assertSame([], $this->writesMatching('UPDATE orders SET status'));
+    }
+
+    public function testUnknownStatusIsRefusedBeforeAnyQuery(): void
+    {
+        $this->signIn();
+
+        $app = $this->engine(['csrf_token' => 'tok', 'status' => 'LIVREE']);
+
+        $app->expects($this->once())->method('halt')->with(400, 'Statut inconnu.');
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->updateOrderStatus('7');
+
+        $this->assertSame([], $this->writes);
+    }
+
+    public function testCancellingRestocksProductsAndRecordsHistory(): void
+    {
+        $this->signIn();
+        $this->rows['FROM orders'] = new Collection([
+            'id' => 7,
+            'status' => OrderStatus::CONFIRMEE,
+        ]);
+        $this->lines = [
+            new Collection(['product_id' => 1, 'quantity' => 2]),
+            new Collection(['product_id' => 4, 'quantity' => 3]),
+        ];
+
+        $app = $this->engine(['csrf_token' => 'tok', 'order_id' => '7']);
+
+        $app->expects($this->once())->method('redirect')->with('/orders');
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->cancelOrder();
+
+        $restock = $this->writesMatching('SET quantity = quantity +');
+
+        $this->assertCount(2, $restock);
+        $this->assertSame([2, 1], $restock[0]['params']);
+        $this->assertSame([3, 4], $restock[1]['params']);
+
+        $history = $this->writesMatching('INSERT INTO order_status_history');
+
+        $this->assertCount(1, $history);
+        $this->assertSame(OrderStatus::CONFIRMEE, $history[0]['params'][1]);
+        $this->assertSame(OrderStatus::ANNULEE, $history[0]['params'][2]);
+        $this->assertNull($history[0]['params'][6]);
+
+        $this->assertCount(1, $this->writesMatching('INSERT INTO audit_logs'));
+    }
+
+    public function testCancellingAnAlreadyCancelledOrderIsRefused(): void
+    {
+        $this->signIn();
+        $this->rows['FROM orders'] = new Collection([
+            'id' => 7,
+            'status' => OrderStatus::ANNULEE,
+        ]);
+
+        $app = $this->engine(['csrf_token' => 'tok', 'order_id' => '7']);
+
+        $app->expects($this->once())
+            ->method('halt')
+            ->with(400, $this->stringContains('déjà'));
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->cancelOrder();
+
+        $this->assertSame([], $this->writesMatching('UPDATE orders SET status'));
+    }
+
+    public function testAVisitorStatusChangeIsRecordedAsAnonymous(): void
+    {
+        $this->sessionValues['csrf_token'] = 'tok';
+        $this->rows['FROM orders'] = new Collection([
+            'id' => 7,
+            'status' => OrderStatus::PRETE,
+        ]);
+
+        $app = $this->engine([
+            'csrf_token' => 'tok',
+            'status' => OrderStatus::TERMINEE,
+        ]);
+
+        $session = $this->session();
+        $db = $this->database();
+
+        (new VanilaController($app, $db, $session, new CurrentUser($session), new AuditLogger($db)))
+            ->updateOrderStatus('7');
+
+        $history = $this->writesMatching('INSERT INTO order_status_history');
+
+        $this->assertCount(1, $history);
+        $this->assertSame(AuditLogger::ACTOR_ANONYMOUS, $history[0]['params'][3]);
+        $this->assertNull($history[0]['params'][4]);
     }
 }
