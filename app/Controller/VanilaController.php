@@ -9,6 +9,7 @@ use App\Utils\AuditLogger;
 use App\Utils\CurrentUser;
 use App\Utils\OrderStatus;
 use App\Utils\Permissions;
+use App\Utils\SmoothChart;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\net\UploadedFile;
@@ -428,6 +429,12 @@ class VanilaController
 
     public function dashboard(): void
     {
+        $series = [4, 6, 5, 8, 7, 10, 9];
+        $days = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+
+        $chart = SmoothChart::build($series);
+        $chart['labels'] = $days;
+
         $this->render('dashboard', 'Tableau de bord', [
             'stats' => [
                 ['label' => 'Clients', 'value' => '128', 'icon' => 'users'],
@@ -435,6 +442,7 @@ class VanilaController
                 ['label' => 'En attente', 'value' => '8', 'icon' => 'clock'],
                 ['label' => 'Chiffre d\'affaires', 'value' => '3 840 000 Ar', 'icon' => 'money'],
             ],
+            'chart' => $chart,
             'demoData' => true,
         ]);
     }
