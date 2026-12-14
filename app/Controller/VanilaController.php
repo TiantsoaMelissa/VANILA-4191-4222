@@ -1044,6 +1044,7 @@ class VanilaController
     $search = trim((string) ($query['search'] ?? ''));
     $categoryId = (int) ($query['category'] ?? 0);
     $availability = (string) ($query['availability'] ?? '');
+    $filter = (string) ($query['filter'] ?? '');
     // Sans tri demandé, on applique celui choisi dans le profil.
     $sort = (string) ($query['sort'] ?? $preferences->productsSort($userId));
 
@@ -1068,6 +1069,12 @@ class VanilaController
         $sql .= ' AND p.available = 1';
     } elseif ($availability === 'unavailable') {
         $sql .= ' AND p.available = 0';
+    }
+
+    if ($filter === 'low_stock') {
+        $alerts = $this->alerts ?? new DashboardAlerts($this->database(), $this->config);
+        $sql .= ' AND p.available = 1 AND p.quantity <= ?';
+        $params[] = $alerts->lowStockThreshold();
     }
 
     $sortOptions = [
@@ -1105,7 +1112,7 @@ if ($countRow !== null) {
 
     // Récupérer uniquement les produits de la page actuelle
     $rows = $this->database()->fetchAll(
-        'SELECT p.id, p.name, p.price, p.available, p.photo, c.name AS category '
+        'SELECT p.id, p.name, p.price, p.quantity, p.available, p.photo, c.name AS category '
         . $sql
         . ' ORDER BY ' . $orderBy . ' LIMIT ' . $productsPerPage . ' OFFSET ' . $offset,
         $params
@@ -1121,6 +1128,7 @@ if ($countRow !== null) {
             'name' => $data['name'] ?? '',
             'category' => $data['category'] ?? '',
             'price' => number_format((float) ($data['price'] ?? 0), 0, ',', ' ') . ' Ar',
+            'quantity' => (int) ($data['quantity'] ?? 0),
             'available' => (bool) ($data['available'] ?? false),
             'photo' => !empty($data['photo']),
         ];
@@ -1144,6 +1152,7 @@ if ($countRow !== null) {
             'category' => $categoryId,
             'availability' => $availability,
             'sort' => $sort,
+            'filter' => $filter,
         ],
         'pagination' => [
             'currentPage' => $currentPage,
@@ -1749,7 +1758,9 @@ if ($countRow !== null) {
 
 public function orders(): void
 {
-    $rows = $this->database()->fetchAll(
+    $query = $this->app->request()->query;
+    $filter = (string) ($query['filter'] ?? '');
+    $sql =
         "SELECT
             o.id,
             o.order_date,
@@ -1759,9 +1770,17 @@ public function orders(): void
             c.username AS client
         FROM orders o
         INNER JOIN customers c ON c.id = o.customer_id
-        WHERE o.status != 'ANNULEE'
-        ORDER BY o.id DESC"
-    );
+        WHERE o.status != ?";
+    $params = [OrderStatus::ANNULEE];
+
+    if ($filter === 'late') {
+        $alerts = $this->alerts ?? new DashboardAlerts($this->database(), $this->config);
+        $sql .= ' AND o.status != ? AND o.reception_date IS NOT NULL AND o.reception_date < ?';
+        $params[] = OrderStatus::TERMINEE;
+        $params[] = $alerts->lateThreshold();
+    }
+
+    $rows = $this->database()->fetchAll($sql . ' ORDER BY o.id DESC', $params);
 
     $orders = [];
 
@@ -1781,6 +1800,7 @@ public function orders(): void
 
     $this->render('orders/index', 'Commandes', [
         'orders' => $orders,
+        'filter' => $filter,
         'demoData' => false,
         'csrf_token' => $this->csrfToken(),
     ]);

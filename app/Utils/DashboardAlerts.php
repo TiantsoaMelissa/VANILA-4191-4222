@@ -258,7 +258,7 @@ class DashboardAlerts
     }
 
     /** Instant avant lequel une commande non terminée est en retard. */
-    private function lateThreshold(): string
+    public function lateThreshold(): string
     {
         return date('Y-m-d H:i:s', time() - ($this->lateOrderGraceHours() * 3600));
     }

@@ -34,6 +34,7 @@
             {% endif %}
         </header>
         <div class="card-body">
+            <p><a class="btn btn-secondary" href="{{ admin_url }}products?filter=low_stock">Voir les produits en stock faible</a></p>
             {% if alerts.low_stock %}
                 <ul class="activity-list">
                     {% for product in alerts.low_stock %}
@@ -70,6 +71,7 @@
             {% endif %}
         </header>
         <div class="card-body">
+            <p><a class="btn btn-secondary" href="{{ admin_url }}orders?filter=late">Voir les commandes en retard</a></p>
             {% if alerts.late_orders %}
                 <ul class="activity-list">
                     {% for order in alerts.late_orders %}

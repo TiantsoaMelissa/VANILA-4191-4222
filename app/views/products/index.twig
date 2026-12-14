@@ -38,6 +38,11 @@
         <option value="unavailable" {{ filters.availability == 'unavailable' ? 'selected' : '' }}>Indisponible</option>
     </select>
 
+    <select name="filter" aria-label="Filtre de stock">
+        <option value="" {{ filters.filter == '' ? 'selected' : '' }}>Tous les stocks</option>
+        <option value="low_stock" {{ filters.filter == 'low_stock' ? 'selected' : '' }}>Stock faible</option>
+    </select>
+
     <select name="sort">
         <option value="newest" {{ filters.sort == 'newest' ? 'selected' : '' }}>Plus récents</option>
         <option value="oldest" {{ filters.sort == 'oldest' ? 'selected' : '' }}>Plus anciens</option>
@@ -75,6 +80,7 @@
                 </h2>
 
                 <strong>{{ product.price }}</strong>
+                <span>{{ product.quantity }} unité(s) restante(s)</span>
 
                 <span class="badge {{ product.available ? 'badge-success' : 'badge-danger' }}">
                     {{ product.available ? 'Disponible' : 'Indisponible' }}
@@ -101,7 +107,7 @@
     <nav class="pagination" aria-label="Pagination des produits">
 
         {% if pagination.currentPage > 1 %}
-            <a href="{{ admin_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ pagination.currentPage - 1 }}">
+            <a href="{{ admin_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&filter={{ filters.filter|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ pagination.currentPage - 1 }}">
                 Précédent
             </a>
         {% endif %}
@@ -110,14 +116,14 @@
             {% if page == pagination.currentPage %}
                 <strong class="active">{{ page }}</strong>
             {% else %}
-                <a href="{{ admin_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ page }}">
+                <a href="{{ admin_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&filter={{ filters.filter|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ page }}">
                     {{ page }}
                 </a>
             {% endif %}
         {% endfor %}
 
         {% if pagination.currentPage < pagination.totalPages %}
-            <a href="{{ admin_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ pagination.currentPage + 1 }}">
+            <a href="{{ admin_url }}products?search={{ filters.search|url_encode }}&category={{ filters.category }}&availability={{ filters.availability|url_encode }}&filter={{ filters.filter|url_encode }}&sort={{ filters.sort|url_encode }}&page={{ pagination.currentPage + 1 }}">
                 Suivant
             </a>
         {% endif %}
