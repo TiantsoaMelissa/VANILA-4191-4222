@@ -16,6 +16,42 @@ class VanilaControllerTest extends TestCase
 {
     use RequiresSqlite;
 
+    public function testProductsLowStockFilterUsesConfiguredThresholdAndKeepsQuantity(): void
+    {
+        $db = $this->sqlite();
+        $db->exec('CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT, deleted_at TEXT)');
+        $db->exec('CREATE TABLE products (id INTEGER PRIMARY KEY, category_id INTEGER, name TEXT, price REAL, quantity INTEGER, available INTEGER, photo TEXT, created_at TEXT, deleted_at TEXT)');
+        $db->exec("INSERT INTO categories VALUES (1, 'Gâteaux', NULL)");
+        $db->exec("INSERT INTO products VALUES (1, 1, 'Bas', 1000, 3, 1, NULL, '2026-01-01', NULL), (2, 1, 'Normal', 1000, 9, 1, NULL, '2026-01-02', NULL), (3, 1, 'Indispo', 1000, 1, 0, NULL, '2026-01-03', NULL)");
+        $app = $this->getMockBuilder(Engine::class)->disableOriginalConstructor()->addMethods(['render', 'request'])->getMock();
+        $app->method('request')->willReturn(FakeRequest::make('GET', [], ['filter' => 'low_stock']));
+        $app->expects($this->once())->method('render')->with('products/index', $this->callback(static function (array $data): bool {
+            return array_column($data['products'], 'name') === ['Bas']
+                && $data['products'][0]['quantity'] === 3
+                && $data['filters']['filter'] === 'low_stock';
+        }));
+
+        (new VanilaController($app, $db))->products();
+    }
+
+    public function testOrdersLateFilterUsesDashboardThresholdOnServer(): void
+    {
+        $db = $this->sqlite();
+        $db->exec('CREATE TABLE customers (id INTEGER PRIMARY KEY, username TEXT)');
+        $db->exec('CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_date TEXT, reception_date TEXT, total_price INTEGER, status TEXT)');
+        $db->exec("INSERT INTO customers VALUES (1, 'Client')");
+        $past = date('Y-m-d H:i:s', time() - 86400);
+        $future = date('Y-m-d H:i:s', time() + 86400);
+        $db->exec("INSERT INTO orders VALUES (1, 1, '$past', '$past', 1000, 'CONFIRMEE'), (2, 1, '$past', '$future', 2000, 'CONFIRMEE'), (3, 1, '$past', '$past', 3000, 'TERMINEE')");
+        $app = $this->getMockBuilder(Engine::class)->disableOriginalConstructor()->addMethods(['render', 'request'])->getMock();
+        $app->method('request')->willReturn(FakeRequest::make('GET', [], ['filter' => 'late']));
+        $app->expects($this->once())->method('render')->with('orders/index', $this->callback(static function (array $data): bool {
+            return array_column($data['orders'], 'id') === [1] && $data['filter'] === 'late';
+        }));
+
+        (new VanilaController($app, $db))->orders();
+    }
+
     public function testAnonymousSessionGetsNoPermission(): void
     {
         $app = $this->getMockBuilder(Engine::class)
